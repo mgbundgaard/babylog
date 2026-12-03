@@ -1712,7 +1712,9 @@ function flushQueue(){
       if(ls.kinds[0]!=='UNDO'&&Date.now()-ls.tap<15000){ LASTLOG=findLogged(d,ls.kinds,ls.t0); if(LASTLOG) fixToast(ls.label,ls.kinds); } }
     else if(old) toast('Saved '+old+' entr'+(old>1?'ies':'y')+' from when you were offline');
     if(QUEUE.length) flushQueue(); }
-  function bad(){ flushing=false; flushLock(false); FAILS++; syncLabel();
+  function bad(e){ flushing=false; flushLock(false);
+    if(savedAnyway(e)){ refresh(); return; }   // written to the Sheet; the refresh drops it from the waiting list
+    FAILS++; syncLabel();
     if(FAILS===1) toast('No connection – kept on the phone, saves automatically');
     RETRY=setTimeout(function(){ if(QUEUE.length) refresh(); },Math.min(60000,5000*FAILS)); }
   var r=google.script.run.withSuccessHandler(ok).withFailureHandler(bad);
@@ -2218,9 +2220,13 @@ function send(ops,msg,tries){
     return;
   }
   google.script.run.withSuccessHandler(function(d){apply(d);closeSheet();toast(msg||'Saved');})
-    .withFailureHandler(function(e){ if(sb){sb.disabled=false;sb.textContent='Save'} setSync('err','Not saved'); sheetErr((e&&e.message)||'Could not save – try again'); refresh(); })
+    .withFailureHandler(function(e){
+      // the script saved the change but tripped over the Homey step afterwards (fixed in the script): treat as saved
+      if(savedAnyway(e)){ closeSheet(); toast(msg||'Saved'); refresh(); return; }
+      if(sb){sb.disabled=false;sb.textContent='Save'} setSync('err','Not saved'); sheetErr((e&&e.message)||'Could not save – try again'); refresh(); })
     .applyEdits(ops.map(function(o){ var c={}; for(var k in o) if(k!=='_k') c[k]=o[k]; return c; }));
 }
+function savedAnyway(e){ return /fresh is not defined/i.test(String(e&&e.message||e||'')); }
 function future(iso){return parseLocal(iso)>now()+60000}
 
 var EDIT=null;
