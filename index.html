@@ -758,7 +758,7 @@ function nextFeedGap(t,n,longer){
   var wins=[90,150];
   for(var w=0;w<wins.length;w++){ var a=[];
     for(var j=1;j<F.length;j++){ var pv=F[j-1], g=F[j].start-pv.start;
-      if(g>=12*HOUR||pv.start<n-7*DAY)continue; if(circ(minsOfDay(pv.start),T)<=wins[w]) a.push(g); }
+      if(g>=12*HOUR||pv.start<n-14*DAY)continue; if(circ(minsOfDay(pv.start),T)<=wins[w]) a.push(g); }
     if(longer) a=a.filter(function(g){return g>longer});
     if(a.length>=3) return med(a); }
   var ints=F.filter(function(f){return f.interval&&f.interval<12*HOUR&&f.start>=n-3*DAY}).map(function(f){return f.interval});
@@ -1844,7 +1844,7 @@ function nextFeedGap(t,n,longer){
   var wins=[90,150];
   for(var w=0;w<wins.length;w++){ var a=[];
     for(var j=1;j<F.length;j++){ var pv=F[j-1], g=F[j].start-pv.start;
-      if(g>=12*HOUR||pv.start<n-7*DAY)continue; if(circ(minsOfDay(pv.start),T)<=wins[w]) a.push(g); }
+      if(g>=12*HOUR||pv.start<n-14*DAY)continue; if(circ(minsOfDay(pv.start),T)<=wins[w]) a.push(g); }
     if(longer) a=a.filter(function(g){return g>longer});
     if(a.length>=3) return med(a); }
   var ints=F.filter(function(f){return f.interval&&f.interval<12*HOUR&&f.start>=n-3*DAY}).map(function(f){return f.interval});
