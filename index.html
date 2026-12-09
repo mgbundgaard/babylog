@@ -595,6 +595,7 @@ const APP_LINK    = "PASTE YOUR NORMAL APP LINK";   // opens when you tap the wi
 // ---- the same calculations as the app (copied from Index.html) ----
 
 var DATA = null, M = null, skew = 0, busy = false, undoArmed = 0, NAPN = null;
+var NAP_TOD=0, NAP_PLACE=0, SHIFT_KD=3, SHIFT_KM=2, SHIFT_MIN=10, SHIFT_PCT=0.10, NSHIFT_K=0;
 var RECENT_W = 0.4; // how much the last 3 days count compared with the whole week
 var DAY = 864e5, MIN = 6e4, HOUR = 36e5;
 
@@ -695,6 +696,10 @@ function build(data){
     var rc=wakes.filter(function(w){return ok(w)&&w.start>=n-3*DAY}).map(function(w){return w.dur/MIN});
     if(!wk.length) return {n:0,avg:0};
     var v=med(wk); if(RECENT_W>0&&rc.length>=(kind==='Day'?5:2)) v=(1-RECENT_W)*v+RECENT_W*med(rc);
+    // a new rhythm: his last few were all clearly longer (or shorter) than the rest of the week, so go by those
+    var K=kind==='Day'?SHIFT_KD:SHIFT_KM; if(wk.length>=K+3){ var last=wk.slice(-K), bf=med(wk.slice(0,-K)), lm=med(last),
+      up=last.filter(function(x){return x>bf}).length, dn=last.filter(function(x){return x<bf}).length;
+      if((up===K||dn===K)&&Math.abs(lm-bf)>=Math.max(SHIFT_MIN,SHIFT_PCT*bf)) v=lm; }
     return {n:wk.length, avg:v}; }
   function blend(base,o){ if(!o.n)return base; var w=Math.min(1,o.n/S.trustN); return (1-w)*base+w*o.avg; }
   var dayWW=blend(typical,own('Day')), mornWW=blend(typical*S.morningPct,own('Morning'));
@@ -771,10 +776,19 @@ function nextFeedGap(t,n,longer){
 function napLenFor(s,n,fallback,slept){
   var bed=(M.bedAvg!=null?M.bedAvg:toMin(M.S.nightStart)), evStart=bed-130, m=minsOfDay(s), eve=m>=evStart&&m<bed;
   function mid(a){ a=a.slice().sort(function(x,y){return x-y}); var k=Math.floor(a.length/2); return a.length%2?a[k]:(a[k-1]+a[k])/2; }
-  var pool=M.sleeps.filter(function(x){ var mm=minsOfDay(x.start); return x.kind==='Nap'&&x.dur>=15*MIN&&x.start>=n-14*DAY&&x.end<=n&&(!eve||(mm>=evStart&&mm<bed)); }).map(function(x){return x.dur});
+  var cur=null; M.sleeps.forEach(function(x){ if(x.start===s) cur=x; }); var place=cur&&cur.place||(s===M.since&&M.state==='Asleep'&&M.sinceEv&&M.sinceEv.place)||'';
+  var naps=M.sleeps.filter(function(x){ var mm=minsOfDay(x.start), xe=mm>=evStart&&mm<bed; return x.kind==='Nap'&&x.start!==s&&x.dur>=15*MIN&&x.start>=n-14*DAY&&x.end<=n&&(eve?xe:!xe); });
+  // naps that started around the same time of day (a morning nap can be long while the late-afternoon one is short)
+  if(NAP_TOD){ var td=naps.filter(function(x){ var d=Math.abs(minsOfDay(x.start)-m); return Math.min(d,1440-d)<=NAP_TOD; }); if(td.length>=6){ naps=td; eve=true; } }
+  // where he sleeps (pram, bed, on someone): his naps there, when he has had enough of them lately
+  if(place&&NAP_PLACE){ var sp=naps.filter(function(x){return x.place===place}); if(sp.length>=4) naps=sp; else place=''; }
+  var pool=naps.map(function(x){return x.dur}), K=NSHIFT_K, shifted=false;
+  // a new rhythm: his last few naps were all clearly longer (or shorter) than before, so go by those
+  if(K&&pool.length>=K+3){ var last=pool.slice(-K), bf=mid(pool.slice(0,-K)), lm=mid(last), up=last.filter(function(d){return d>bf}).length, dn=last.filter(function(d){return d<bf}).length;
+    if((up===K||dn===K)&&Math.abs(lm-bf)>=Math.max(15*MIN,0.25*bf)){ pool=last; shifted=true; } }
   // napping now: the typical length of his naps that lasted at least as long as this one already has
-  if(slept>0){ var longer=pool.filter(function(d){return d>slept}); if(longer.length>=4) return mid(longer); }
-  if(eve&&pool.length>=4) return mid(pool);
+  if(slept>0){ var longer=pool.filter(function(d){return d>slept}); if(longer.length>=(shifted?2:4)) return mid(longer); if(shifted&&!longer.length) return fallback; }
+  if((eve||place||shifted)&&pool.length>=(shifted?K:4)) return mid(pool);
   return fallback;
 }
 function nextFeedAt(lf,n){
@@ -1159,6 +1173,7 @@ Script.complete();
 
 <script>
 var DATA = null, M = null, skew = 0, busy = false, undoArmed = 0, NAPN = null;
+var NAP_TOD=0, NAP_PLACE=0, SHIFT_KD=3, SHIFT_KM=2, SHIFT_MIN=10, SHIFT_PCT=0.10, NSHIFT_K=0;
 var RECENT_W = 0.4; // how much the last 3 days count compared with the whole week
 var DAY = 864e5, MIN = 6e4, HOUR = 36e5;
 
@@ -1259,6 +1274,10 @@ function build(data){
     var rc=wakes.filter(function(w){return ok(w)&&w.start>=n-3*DAY}).map(function(w){return w.dur/MIN});
     if(!wk.length) return {n:0,avg:0};
     var v=med(wk); if(RECENT_W>0&&rc.length>=(kind==='Day'?5:2)) v=(1-RECENT_W)*v+RECENT_W*med(rc);
+    // a new rhythm: his last few were all clearly longer (or shorter) than the rest of the week, so go by those
+    var K=kind==='Day'?SHIFT_KD:SHIFT_KM; if(wk.length>=K+3){ var last=wk.slice(-K), bf=med(wk.slice(0,-K)), lm=med(last),
+      up=last.filter(function(x){return x>bf}).length, dn=last.filter(function(x){return x<bf}).length;
+      if((up===K||dn===K)&&Math.abs(lm-bf)>=Math.max(SHIFT_MIN,SHIFT_PCT*bf)) v=lm; }
     return {n:wk.length, avg:v}; }
   function blend(base,o){ if(!o.n)return base; var w=Math.min(1,o.n/S.trustN); return (1-w)*base+w*o.avg; }
   var dayWW=blend(typical,own('Day')), mornWW=blend(typical*S.morningPct,own('Morning'));
@@ -1857,10 +1876,19 @@ function nextFeedGap(t,n,longer){
 function napLenFor(s,n,fallback,slept){
   var bed=(M.bedAvg!=null?M.bedAvg:toMin(M.S.nightStart)), evStart=bed-130, m=minsOfDay(s), eve=m>=evStart&&m<bed;
   function mid(a){ a=a.slice().sort(function(x,y){return x-y}); var k=Math.floor(a.length/2); return a.length%2?a[k]:(a[k-1]+a[k])/2; }
-  var pool=M.sleeps.filter(function(x){ var mm=minsOfDay(x.start); return x.kind==='Nap'&&x.dur>=15*MIN&&x.start>=n-14*DAY&&x.end<=n&&(!eve||(mm>=evStart&&mm<bed)); }).map(function(x){return x.dur});
+  var cur=null; M.sleeps.forEach(function(x){ if(x.start===s) cur=x; }); var place=cur&&cur.place||(s===M.since&&M.state==='Asleep'&&M.sinceEv&&M.sinceEv.place)||'';
+  var naps=M.sleeps.filter(function(x){ var mm=minsOfDay(x.start), xe=mm>=evStart&&mm<bed; return x.kind==='Nap'&&x.start!==s&&x.dur>=15*MIN&&x.start>=n-14*DAY&&x.end<=n&&(eve?xe:!xe); });
+  // naps that started around the same time of day (a morning nap can be long while the late-afternoon one is short)
+  if(NAP_TOD){ var td=naps.filter(function(x){ var d=Math.abs(minsOfDay(x.start)-m); return Math.min(d,1440-d)<=NAP_TOD; }); if(td.length>=6){ naps=td; eve=true; } }
+  // where he sleeps (pram, bed, on someone): his naps there, when he has had enough of them lately
+  if(place&&NAP_PLACE){ var sp=naps.filter(function(x){return x.place===place}); if(sp.length>=4) naps=sp; else place=''; }
+  var pool=naps.map(function(x){return x.dur}), K=NSHIFT_K, shifted=false;
+  // a new rhythm: his last few naps were all clearly longer (or shorter) than before, so go by those
+  if(K&&pool.length>=K+3){ var last=pool.slice(-K), bf=mid(pool.slice(0,-K)), lm=mid(last), up=last.filter(function(d){return d>bf}).length, dn=last.filter(function(d){return d<bf}).length;
+    if((up===K||dn===K)&&Math.abs(lm-bf)>=Math.max(15*MIN,0.25*bf)){ pool=last; shifted=true; } }
   // napping now: the typical length of his naps that lasted at least as long as this one already has
-  if(slept>0){ var longer=pool.filter(function(d){return d>slept}); if(longer.length>=4) return mid(longer); }
-  if(eve&&pool.length>=4) return mid(pool);
+  if(slept>0){ var longer=pool.filter(function(d){return d>slept}); if(longer.length>=(shifted?2:4)) return mid(longer); if(shifted&&!longer.length) return fallback; }
+  if((eve||place||shifted)&&pool.length>=(shifted?K:4)) return mid(pool);
   return fallback;
 }
 function nextFeedAt(lf,n){
