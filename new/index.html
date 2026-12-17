@@ -409,6 +409,26 @@ html.night .seg button.on{background:var(--sleep-t)}
 .ico svg{width:17px;height:17px}
 .setrow input[type=date],.setrow input[type=time]{width:150px}
 .toast{bottom:calc(var(--bottom,120px) + 8px)}
+
+/* ---------- upright = super simple, sideways = everything ---------- */
+.turn{display:none}
+@media (orientation:portrait){
+  .tile .prog,.tile .t-meta+.t-next .prog,.stats,.key,#log,#days,.vitr.done{display:none!important}
+  .tile .side{display:none}
+  .tile .t-meta{min-height:0}
+  .turn{display:block;text-align:center;font-size:12.5px;color:var(--muted);font-weight:600;margin:16px 0 0}
+}
+@media (orientation:landscape){
+  .app{max-width:none;padding-left:calc(env(safe-area-inset-left) + 18px);padding-right:calc(env(safe-area-inset-right) + 18px);
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px;row-gap:0;align-items:start;padding-bottom:calc(var(--bottom,100px) + 16px)}
+  .top,#missAsk,#placeAsk{grid-column:1/-1}
+  #tiles{grid-column:1;grid-row:4;margin-top:6px} #vit{grid-column:1;grid-row:5} #today{grid-column:1;grid-row:6;margin-top:10px}
+  #log{grid-column:2;grid-row:4/span 3;margin-top:6px} #days{grid-column:2;grid-row:7;margin-top:12px}
+  #tiles .t-big{font-size:32px}
+  .acts-in{max-width:620px}
+  .ab{min-height:46px} .ab small{display:none} .ab.sleep .dtx small{display:none}
+  .actions{padding-bottom:calc(env(safe-area-inset-bottom) + 6px)}
+}
 </style>
 </head>
 <body>
@@ -430,6 +450,7 @@ html.night .seg button.on{background:var(--sleep-t)}
   <section class="card2" id="today"></section>
   <section class="card2" id="log"></section>
   <section class="card2" id="days" hidden></section>
+  <div class="turn">Turn the phone sideways for the full log and details</div>
 </div>
 
 <div class="actions" id="bottom"><div class="acts-in" id="dock"></div></div>
