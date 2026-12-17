@@ -429,6 +429,95 @@ html.night .seg button.on{background:var(--sleep-t)}
   .ab{min-height:46px} .ab small{display:none} .ab.sleep .dtx small{display:none}
   .actions{padding-bottom:calc(env(safe-area-inset-bottom) + 6px)}
 }
+
+/* =====================================================================
+   Look: saffron (feed) and dusk (sleep) as one colour block that shifts
+   toward whichever one matters now. Rounded numerals, serif italic text.
+   ===================================================================== */
+:root{
+  --bg:#F1F1F6; --feed:#E8920A; --feed-t:rgba(232,146,10,.14); --on-feed:#231A06; --sleep:#3B38B0; --nap:#8D8AE4;
+  --num:ui-rounded,"SF Pro Rounded",-apple-system,"Segoe UI",system-ui,sans-serif; --serif:ui-serif,"New York",Charter,Georgia,serif;
+  --t1:#FFB52E; --t1fg:#231A06; --t1fg2:rgba(35,26,6,.7); --t1w:#8A2A00;
+  --t2:#2E2C86; --t2fg:#F2F0FF; --t2fg2:rgba(242,240,255,.74); --t2w:#FFCF7A; --t2a:#B9B5FF;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0D0D14; --feed:#FFB23E; --feed-t:rgba(255,178,62,.15); --sleep:#9A97FF; --nap:#6C69D8; --t1:#D99A1E; --t2:#26246E; }
+}
+html.sky-night{ --t1:#5A3A08; --t1fg:#FFD9A0; --t1fg2:rgba(255,217,160,.72); --t1w:#FFB07A; --t2:#1E1C5C; --feed:#FFB23E }
+html.night{ --bg:#000; --t1:#2A0E08; --t1fg:#E2826F; --t1fg2:rgba(226,130,111,.75); --t1w:#FF8A70; --t2:#140709; --t2fg:#C65E4A; --t2fg2:rgba(198,94,74,.78); --t2w:#E27657; --t2a:#C65E4A; --feed:#E27657 }
+.sky,html.night .sky{background:var(--bg)}
+body,html{font-family:var(--num)}
+
+.who b{font:600 21px/1.1 var(--serif);letter-spacing:-.01em}
+.who .sub2,.sync{font:italic 500 13.5px var(--serif)}
+.ib{background:none;border:1.5px solid var(--line);-webkit-backdrop-filter:none;backdrop-filter:none}
+
+/* the colour block */
+#tiles{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:14px 0 0;border-radius:30px;overflow:hidden;box-shadow:0 16px 36px -18px rgba(40,30,110,.45);
+  transition:grid-template-columns .9s cubic-bezier(.2,.8,.2,1)}
+#tiles.g-sleep{grid-template-columns:.84fr 1.16fr} #tiles.g-feed{grid-template-columns:1.16fr .84fr}
+.tile{border:0;border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;animation:none;padding:18px 16px 16px;min-width:0}
+.tile::before{display:none}
+.tile.feed{--fg:var(--t1fg);--fg2:var(--t1fg2);--w:var(--t1w);--c:var(--t1fg);background:var(--t1);color:var(--t1fg)}
+.tile.sleep,.tile.sleep.awake{--fg:var(--t2fg);--fg2:var(--t2fg2);--w:var(--t2w);--c:var(--t2a);background:var(--t2);color:var(--t2fg)}
+.t-lab{font:italic 500 15px/1 var(--serif);text-transform:none;letter-spacing:0;color:var(--fg2);margin:0;gap:7px}
+.t-lab .ti{width:auto;height:auto;background:none;color:var(--fg)} .t-lab .ti svg{width:16px;height:16px}
+.t-big{font-family:var(--num);font-weight:800;font-size:clamp(30px,10.2vw,42px);letter-spacing:-.05em;color:var(--fg);margin-top:16px}
+.t-big small{font-weight:700;font-size:.4em;color:var(--fg2);letter-spacing:0;margin:0 2px 0 1px}
+.t-meta{font:italic 500 14px/1.3 var(--serif);color:var(--fg2);margin-top:5px}
+.t-next{border-top:1px solid color-mix(in srgb,var(--fg) 22%,transparent);margin-top:16px;padding-top:13px}
+.t-next>span{font:italic 500 14px var(--serif);color:var(--fg2)}
+.t-next>b{font-family:var(--num);font-weight:800;font-size:clamp(23px,7.4vw,29px);letter-spacing:-.04em;color:var(--fg);margin-top:3px}
+.t-next>em{font:700 14px var(--num);color:var(--fg2);margin-top:1px}
+.tile.soon .t-next>em{color:var(--fg)}
+.t-next.warn>b,.t-next.warn>em,.t-next.bad>b,.t-next.bad>em{color:var(--w)}
+.t-next.bad>em{text-decoration:underline;text-underline-offset:3px}
+.prog{background:color-mix(in srgb,var(--fg) 20%,transparent);margin-top:12px}
+.prog i,.prog i::after{background:var(--fg)} .prog.warn,.prog.bad{--pc:var(--fg)}
+.side{font:italic 500 14.5px var(--serif);color:var(--fg)}
+.side .pill{background:var(--fg);color:var(--t1);font:800 13px var(--num);width:26px;height:26px}
+.tile.sleep .live{background:var(--t2a)} .tile.sleep.awake .live{background:var(--t2w)}
+.tile.feed.warn,.tile.feed.bad{animation:due 2.2s ease-in-out infinite}
+@keyframes due{0%,100%{filter:none}50%{filter:brightness(1.13) saturate(1.1)}}
+
+/* everything else is flat: no cards, no glass */
+.card2{background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;padding:0;margin-top:32px;animation:none}
+.c-h{margin:0 0 12px}
+.c-h b{font:600 25px/1.1 var(--serif);letter-spacing:-.015em}
+.c-h span{font:italic 500 14px var(--serif)}
+.vitr{background:none;border:0;border-radius:0;border-bottom:1px solid var(--line);-webkit-backdrop-filter:none;backdrop-filter:none;padding:14px 2px;margin-top:6px}
+.vitr .vt{font:600 15px var(--num)} .vitr .vt span{font:italic 500 13.5px var(--serif)}
+.lane-l{font:italic 500 14px var(--serif);text-transform:none;letter-spacing:0;color:var(--ink2)}
+.lane{height:26px;border-radius:13px;margin-bottom:12px}
+.lane .s{border-radius:13px} .lane .p{border-radius:12px;top:3px;bottom:3px}
+.lane .f{box-shadow:none;background:var(--feed)} .lane .f.next{background:none}
+.key{font:italic 500 13px var(--serif)}
+.tl-msg{font:600 15px var(--num)}
+.stats{border-top:0;padding-top:4px}
+.stats div b{font:800 25px var(--num);letter-spacing:-.04em} .stats div span{font:italic 500 14px var(--serif)} .stats div small{font:italic 500 12.5px var(--serif)}
+.lr{padding:11px 2px;gap:14px}
+.lr .tm{font:800 16px var(--num);width:50px;letter-spacing:-.02em}
+.lr .mk{width:5px;height:36px;border-radius:3px;background:var(--c)} .lr .mk svg{display:none}
+.lr .tx b{font:650 16px var(--num)} .lr .tx span{font:italic 500 13.5px var(--serif)}
+.lr .chev{display:none}
+.dayr .dh b{font:600 18px var(--serif)} .dayr .dh span{font:italic 500 13px var(--serif)}
+.more-days,.turn{font:italic 500 14px var(--serif)}
+.more-days{background:none;border:1.5px solid var(--line);-webkit-backdrop-filter:none;backdrop-filter:none}
+.notice{background:color-mix(in srgb,var(--c) 9%,var(--bg));-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:18px}
+.n-t{font:650 16px var(--num)} .n-s{font:italic 500 14px var(--serif)}
+
+/* the buttons: a solid bar, not a floating glass pill */
+.actions{padding:0}
+html.sky-day:not(.night) .acts-in,.acts-in{max-width:none;margin:0;border-radius:0;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);gap:8px;
+  background:color-mix(in srgb,var(--bg) 95%,transparent);border:0;border-top:1px solid var(--line);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.ab{border-radius:18px;background:none}
+.ab.feed{background:color-mix(in srgb,var(--t1) 24%,transparent)}
+.ab.feed b{color:var(--ink);font:800 18px var(--num)}
+.ab.feed.on{background:var(--t1)} .ab.feed.on b{color:var(--t1fg)} .ab.feed.on small{color:var(--t1fg2)}
+.ab.feed.on::after{border-radius:21px;border-color:var(--t1)}
+.ab small{font:italic 500 12.5px var(--serif)}
+.ab.sleep{background:var(--t2);color:var(--t2fg)} .ab.sleep b{color:var(--t2fg);font:800 18px var(--num)} .ab.sleep small{color:var(--t2fg2)}
+html.night .ab.feed b{color:var(--t1fg)} html.night .ab.sleep,html.night .ab.sleep b{color:var(--t2fg)} html.night .ab.sleep small{color:var(--t2fg2)}
 </style>
 </head>
 <body>
@@ -2025,7 +2114,7 @@ function renderTiles(n){
   var S=M.S, lf=M.feeds[M.feeds.length-1], nf=lf?nextFeedAt(lf,n):null, side=nextSideOf(lf), ft='', fh;
   if(!lf) fh='<div class="t-lab"><span class="ti">'+IC.drop+'</span>Feed</div><div class="t-big">–</div><div class="t-meta">No feeds yet</div><div class="t-meta">Tap Left or Right below</div>';
   else {
-    fh='<div class="t-lab"><span class="ti">'+IC.drop+'</span>Last feed</div><div class="t-big">'+bigDur(n-lf.end)+'</div><div class="t-meta">ago · '+hm(lf.start)+(lf.side?' · '+(lf.side==='Both'?'both':lf.side.toLowerCase()):'')+'</div>';
+    fh='<div class="t-lab"><span class="ti">'+IC.drop+'</span>Last feed</div><div class="t-big">'+bigDur(n-lf.end)+'</div><div class="t-meta">ago, '+hm(lf.start)+(lf.side?', '+(lf.side==='Both'?'both sides':lf.side.toLowerCase()):'')+'</div>';
     if(nf){ var df=nf.t-n; ft=df<=-20*MIN?'bad':df<=2*MIN?'warn':df<=30*MIN?'soon':'';
       fh+=nextBlock('Next feed'+(nf.afterNap?' · after nap':''),Math.abs(df)<=2*MIN?'Now':'~'+hm(nf.t),df>2*MIN?'in '+dur(df,true):df<-2*MIN?dur(-df,true)+' late':'due',ft==='warn'||ft==='bad'?ft:'')+progHtml(n,lf.start,nf.t,ft==='warn'||ft==='bad'?ft:''); }
     if(side) fh+='<div class="side"><span class="pill">'+side.charAt(0)+'</span>'+side+' side next</div>';
@@ -2033,18 +2122,19 @@ function renderTiles(n){
   // sleep tile
   var st=M.state, plan=planNaps(n), mp=missedPress(n), us=v3Usual(n), sh, cls='sleep', P=null;
   if(st==='Asleep'){ var night=M.curKind(n)==='Night', place=M.sinceEv&&M.sinceEv.place; cls+=' asleep';
-    sh='<div class="t-lab"><span class="ti">'+IC.moon+'</span>'+(night?'Asleep · night':'Napping')+'<span class="live"></span></div><div class="t-big">'+bigDur(n-M.since)+'</div><div class="t-meta">since '+hm(M.since)+(place&&!night?' · '+esc(place):'')+'</div>';
+    sh='<div class="t-lab"><span class="ti">'+IC.moon+'</span>'+(night?'Night sleep':'Napping')+'<span class="live"></span></div><div class="t-big">'+bigDur(n-M.since)+'</div><div class="t-meta">since '+hm(M.since)+(place&&!night?' · '+esc(place):'')+'</div>';
     if(night){ if(us&&us.up!=null){ var up=startOfDay(n)+us.up*MIN; if(up<n-12*HOUR)up+=DAY; if(up>n+12*HOUR)up-=DAY; sh+=nextBlock('Usually up','~'+fmtTod(us.up),rel(up-n)); if(up>M.since) P={a:M.since,b:up}; } }
     else if(mp) sh+=nextBlock('Check','Still asleep?','see note above','warn');
     else if(plan[0]&&plan[0].wake){ sh+=nextBlock('Likely awake','~'+hm(plan[0].e),rel(plan[0].e-n)); P={a:M.since,b:plan[0].e}; }
     if(P) sh+=progHtml(n,P.a,P.b,'');
   } else if(st==='Awake'){ cls+=' awake';
-    sh='<div class="t-lab"><span class="ti">'+IC.sun+'</span>'+(M.kindNow==='Night'?'Awake · night':M.kindNow==='Evening'?'Awake · evening':'Awake')+'<span class="live"></span></div><div class="t-big">'+bigDur(n-M.since)+'</div><div class="t-meta">since '+hm(M.since)+'</div>';
+    sh='<div class="t-lab"><span class="ti">'+IC.sun+'</span>'+(M.kindNow==='Night'?'Night waking':M.kindNow==='Evening'?'Evening':'Awake')+'<span class="live"></span></div><div class="t-big">'+bigDur(n-M.since)+'</div><div class="t-meta">since '+hm(M.since)+'</div>';
     if(mp) sh+=nextBlock('Check','Not logged?','see note above','warn');
     else if(M.kindNow==='Night'||M.kindNow==='Evening') sh+=nextBlock(M.kindNow==='Night'?'Night waking':'Woke in the evening','Back down','after the feed');
     else if(M.nextSleep){ var dn=M.nextSleep-n, wd=M.nextSleep-S.windDown*MIN, tn=n>=M.nextSleep+15*MIN?'bad':n>=wd?'warn':'';
       sh+=nextBlock((M.isBedtime?'Bedtime':'Next nap')+(n>=wd&&dn>0?' · wind down':''),'~'+hm(M.nextSleep),dn>0?'in '+dur(dn,true):dur(-dn,true)+' over',tn)+progHtml(n,M.since,M.nextSleep,tn); }
   } else sh='<div class="t-lab"><span class="ti">'+IC.moon+'</span>Sleep</div><div class="t-big">–</div><div class="t-meta">Tap “Fell asleep”</div>';
+  $('tiles').className='tiles'+(st==='Asleep'?' g-sleep':(ft==='soon'||ft==='warn'||ft==='bad')?' g-feed':'');
   var ok=setHTML('tiles','<div class="tile feed glass '+ft+'">'+fh+'</div><div class="tile '+cls+' glass">'+sh+'</div>');
   if(ok){ var t0=$('tiles').firstChild; // animate the tiles in only once, not on every refresh
     if(TILES_SEEN){ $('tiles').querySelectorAll('.tile').forEach(function(e){ e.style.animation='none'; if(e.classList.contains('warn')||e.classList.contains('bad')) e.style.animation='due 2.4s ease-in-out infinite'; }); } TILES_SEEN=1; }
@@ -2055,7 +2145,7 @@ var TILES_SEEN=0;
 function renderVit(n){
   var S=M.S; if(S.vitOn===false||NIGHT_ON){ setHTML('vit',''); return; }
   var td=vitToday(n), late=!td.length&&minsOfDay(n)>=toMin(S.vitTime||'10:00');
-  setHTML('vit',td.length?'<button class="vitr" onclick="vitTap()"><span class="vi">'+IC.check+'</span><span class="vt">Vitamin D<span>Given at '+hm(td[0].t)+' · tap to change</span></span></button>'
+  setHTML('vit',td.length?'<button class="vitr done" onclick="vitTap()"><span class="vi">'+IC.check+'</span><span class="vt">Vitamin D<span>Given at '+hm(td[0].t)+' · tap to change</span></span></button>'
     :'<div class="vitr'+(late?' late':'')+'"><span class="vi">'+IC.drop+'</span><span class="vt">Vitamin D<span>'+(late?'Not given yet · past '+(S.vitTime||'10:00'):'Not given yet today')+'</span></span><button class="give" onclick="act(\'Vitamin D\',this)">Given</button></div>');
 }
 
@@ -2113,7 +2203,7 @@ function dayEntries(a,b,n){
     if(pl) parts.push(esc(pl)); if(ng&&!live) parts.push(ng.feeds+' feed'+(ng.feeds===1?'':'s')+' · longest '+dur(ng.stretch,true));
     if(w&&w.dur>=20*MIN&&w.kind!=='Night') parts.push('after '+dur(w.dur,true)+' awake');
     if(x.mid&&x.mid.length&&!ng) parts.push('woke briefly');
-    evs.push({cls:(k==='Night'?'sleep':'nap')+(live?' live':''),key:'s'+x.start,t:x.start,tm:hm(x.start),ic:IC.moon,title:(live?(k==='Night'?'Asleep now':'Napping now'):(k==='Night'?(x.bed?'Bedtime':'Night sleep'):'Nap'))+' · '+dur(x.end-x.start,true),sub:parts.join(' · '),ref:{t:x.start,kind:'sleep',ref:x}}); } });
+    evs.push({cls:(k==='Night'?'sleep':'nap')+(live?' live':''),key:'s'+x.start,t:x.start,tm:hm(x.start),ic:IC.moon,title:(live?(k==='Night'?'Asleep now':'Napping now'):(k==='Night'?(x.bed?'Bedtime':'Night sleep'):'Nap'))+' · '+dur(x.end-x.start,true),sub:parts.join(', '),ref:{t:x.start,kind:'sleep',ref:x}}); } });
   M.vits.forEach(function(v){ if(v.t>=a&&v.t<b) evs.push({cls:'vit',key:'v'+v.t,t:v.t,tm:hm(v.t),ic:IC.drop,title:'Vitamin D',sub:'given',ref:{t:v.t,kind:'vit',ref:v}}); });
   return evs.sort(function(x,y){return y.t-x.t});
 }
