@@ -9,16 +9,18 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;   // the Sheet calls go straight to Google
   const page = e.request.mode === 'navigate' || /\/(index\.html)?$/.test(u.pathname);
+  // each page keeps its own copy: the app (index.html) and the new design (new/index.html)
+  const path = /\.html$/.test(u.pathname) ? u.pathname : u.pathname.replace(/\/?$/, '/index.html');
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    const key = page ? 'index.html' : e.request;
+    const key = page ? path : e.request;
     const saved = await cache.match(key, { ignoreSearch: true });
     const copy = saved && saved.clone();   // the saved one is handed to the page, so compare against a copy
-    const net = fetch(page ? new Request('index.html', { cache: 'no-store' }) : e.request).then(async r => {
+    const net = fetch(page ? new Request(path, { cache: 'no-store' }) : e.request).then(async r => {
       if (!r.ok) return r;
       if (page && copy) {
         const [a, b] = await Promise.all([copy.text(), r.clone().text()]);
-        if (a !== b) { await cache.put(key, r.clone()); tell({ type: 'babylog-update' }); }
+        if (a !== b) { await cache.put(key, r.clone()); tell({ type: 'babylog-update', path }); }
       } else await cache.put(key, r.clone());
       return r;
     }).catch(() => null);

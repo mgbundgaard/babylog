@@ -45,6 +45,11 @@
     return function(){ call(name,[].slice.call(arguments),ok,fail); }; }}); }
   window.google={script:{run:runner(null,null)}};
 })();
+/* the new design, if it was chosen on this phone (Settings → Try the new design) */
+var GO_NEW=false;
+try{ if(/\/new\//.test(location.pathname)) localStorage.removeItem('babylog_design');   // an old saved copy opened at the new address: stay on this one
+     else GO_NEW=localStorage.getItem('babylog_design')==='new'; }catch(e){}
+if(GO_NEW){ document.documentElement.style.visibility='hidden'; location.replace('new/'+location.hash); }
 function showSetup(){
   if(document.getElementById('setup')) return;
   var d=document.createElement('div'); d.id='setup';
@@ -2411,7 +2416,8 @@ function openSettings(){
   if(!DATA)return; var S=DATA.settings, n=now();
   var ageW=(n-parseLocal(S.birth+'T00:00:00'))/(7*DAY), cur=0; S.ageTable.forEach(function(r,i){ if(ageW>=r[0]) cur=i; });
   var h='<h3>Settings</h3>'+
-    '<div class="setgrp" style="margin-top:8px"><div>Look on this phone</div><div class="setrow"><span>Main screen<small>Only changes this phone</small></span><div style="width:210px;flex:none">'+seg('s_look',['Today','Classic'],LOOK==='v3'?'Today':'Classic')+'</div></div></div>'+
+    '<div class="setgrp" style="margin-top:8px"><div>Look on this phone</div><div class="setrow"><span>Main screen<small>Only changes this phone</small></span><div style="width:210px;flex:none">'+seg('s_look',['Today','Classic'],LOOK==='v3'?'Today':'Classic')+'</div></div>'+
+      '<div class="setrow"><span>New design<small>Try it – switch back any time in its settings</small></span><button onclick="tryNewDesign()" id="tryNew" style="flex:none;border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:700;background:var(--sleep);color:#fff">Try it</button></div></div>'+
     '<div class="sh-sub" style="margin-top:14px">Everything below is shared by everyone using the app.</div>'+
     '<div class="setgrp"><div>Baby</div>'+sr('s_birth','Birth date','He is '+Math.floor(ageW)+' weeks old','date',S.birth)+'</div>'+
     '<div class="setgrp"><div>Night</div>'+sr('s_ns','Night starts','Sleep after this counts as night','time',S.nightStart)+sr('s_ne','Night ends','','time',S.nightEnd)+'</div>'+
@@ -2438,6 +2444,20 @@ function openSettings(){
   try{ var el=JSON.parse(localStorage.getItem('babylog_err')||'[]'); if(el.length) h+='<div style="margin-top:14px;font-size:11.5px;color:var(--muted);word-break:break-all"><b>Recent app errors</b> (send a screenshot to Claude)<br>'+el.map(esc).join('<br>')+'</div>'; }catch(x){}
   openSheet(h);
   $('s_look').onpick=function(v){ var nv=v==='Today'?'v3':'classic'; if(nv!==LOOK) setLook(nv); };
+}
+// open the new design on this phone; first make sure this phone's saved copy of the app knows the new page
+function tryNewDesign(){
+  var b=$('tryNew'); if(b){ b.disabled=true; b.textContent='Opening…'; }
+  var tries=0;
+  function go(){ try{ localStorage.setItem('babylog_design','new'); }catch(e){} location.href='new/'+location.hash; }
+  function fail(){ if(b){ b.disabled=false; b.textContent='Try it'; } toast('Getting the newest version – try again in a minute'); }
+  function probe(){ tries++;
+    fetch('new/index.html?'+Date.now(),{cache:'no-store'}).then(function(r){ return r.text(); }).then(function(t){
+      if(/name="babylog-design" content="new"/.test(t)) return go();
+      if(tries>=4) return fail();
+      if(navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(function(r){ if(r) r.update(); }).catch(function(){});
+      setTimeout(probe,2500); }).catch(fail); }
+  probe();
 }
 var WSET=null;
 function openWidgetSetup(renew){
@@ -2513,18 +2533,21 @@ function saveSettingsUI(){
 var tt; function toast(t,ms,html){ var el=$('toast'); if(html)el.innerHTML=t; else el.textContent=t; el.classList.add('on'); clearTimeout(tt); tt=setTimeout(function(){el.classList.remove('on')},ms||2200); }
 
 document.addEventListener('touchstart',function(){},{passive:true});
+if(!GO_NEW){
 if(LOOK==='v3') v3Init();
 tab(TAB);
 refresh();
 applyNight();
 setInterval(render,15000);
 setInterval(refresh,60000);
+}
 document.addEventListener('visibilitychange',function(){ if(!document.hidden) refresh(); });
 window.addEventListener('online',function(){ refresh(); });
 </script>
 <script>
 /* Home-screen version: open instantly with the last data, then update */
 (function(){
+  if(GO_NEW) return;   // on the way to the new design
   var CA='babylog_cache', _apply=apply;
   apply=function(d){ _apply(d); try{ localStorage.setItem(CA,JSON.stringify({d:d,skew:skew})); }catch(e){} };
   if(!DATA){ try{ var c=JSON.parse(localStorage.getItem(CA)||'null');

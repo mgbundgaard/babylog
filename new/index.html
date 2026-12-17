@@ -1,0 +1,2231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="babylog-design" content="new">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Baby log">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<link rel="icon" href="../icon-192.png">
+<title>Baby log</title>
+<script>
+/* Home-screen version: talks to the Google Sheet through the widget link, with the same calls as before */
+(function(){
+  var CK='babylog_cfg', cfg=null;
+  function parse(h){ var p={}; String(h||'').replace(/^.*#/,'').split('&').forEach(function(kv){ var i=kv.indexOf('='); if(i>0) p[kv.slice(0,i)]=decodeURIComponent(kv.slice(i+1)); });
+    return (p.u&&p.k&&/^https:\/\/script\.google\.com\//.test(p.u))?{u:p.u,k:p.k}:null; }
+  cfg=parse(location.hash);
+  try{ if(cfg) localStorage.setItem(CK,JSON.stringify(cfg)); else cfg=JSON.parse(localStorage.getItem(CK)||'null'); }catch(e){}
+  window.PWA={cfg:cfg,parse:parse,CK:CK};
+  function call(fn,args,ok,fail){
+    if(!cfg){ if(fail) fail(new Error('Not set up yet')); return; }
+    var ctl=window.AbortController?new AbortController():null, t=setTimeout(function(){ if(ctl) ctl.abort(); },30000);
+    fetch(cfg.u,{method:'POST',body:JSON.stringify({key:cfg.k,fn:fn,args:args}),redirect:'follow',signal:ctl?ctl.signal:undefined})
+      .then(function(r){ if(!r.ok) throw new Error('Server error '+r.status); return r.json(); })
+      .then(function(d){ clearTimeout(t);
+        // the script saved the change and only tripped over its Homey step afterwards: fetch the log and carry on as saved
+        if(d&&d.error&&/fresh is not defined/i.test(d.error)&&fn!=='getData'){ call('getData',[],ok,fail); return; }
+        if(d&&d.error){ if(/widget key/i.test(d.error)) setTimeout(showSetup,0); throw new Error(d.error); } if(ok) ok(d); })
+      .catch(function(e){ clearTimeout(t); if(fail) fail(e&&e.name==='AbortError'?new Error('Timed out'):e); });
+  }
+  function runner(ok,fail){ return new Proxy({},{get:function(_,name){
+    if(name==='withSuccessHandler') return function(f){ return runner(f,fail); };
+    if(name==='withFailureHandler') return function(f){ return runner(ok,f); };
+    return function(){ call(name,[].slice.call(arguments),ok,fail); }; }}); }
+  window.google={script:{run:runner(null,null)}};
+})();
+function showSetup(){
+  if(document.getElementById('setup')) return;
+  var d=document.createElement('div'); d.id='setup';
+  d.innerHTML='<h1>Baby log</h1><p>Open the setup link from the old app (⚙️ Settings → Lock screen widget), or paste it here.</p>'+
+    '<input id="setupIn" placeholder="https://…#u=…&k=…" autocapitalize="off" autocorrect="off">'+
+    '<button onclick="useSetup()">Connect</button><p id="setupErr" style="color:var(--bad)"></p>';
+  document.body.appendChild(d);
+}
+function useSetup(){
+  var c=PWA.parse(document.getElementById('setupIn').value.trim());
+  if(!c){ document.getElementById('setupErr').textContent='That link doesn\'t look right – copy it again.'; return; }
+  try{ localStorage.setItem(PWA.CK,JSON.stringify(c)); }catch(e){}
+  location.replace(location.pathname+'#u='+encodeURIComponent(c.u)+'&k='+encodeURIComponent(c.k)); location.reload();
+}
+</script>
+<style>
+/* ======================================================================
+   Colours. The sky behind everything follows him: warm day when he is
+   awake, soft lilac while he naps, deep night sky at night. Night mode
+   (21–06, or the moon button) turns it all dim red.
+   ====================================================================== */
+:root{
+  --ink:#1D1813; --ink2:#5A5047; --muted:#8E8378; --line:rgba(70,45,20,.11); --track:rgba(70,45,20,.09);
+  --glass:rgba(255,255,255,.62); --glass-b:rgba(255,255,255,.75); --glass-s:0 1px 1px rgba(70,45,20,.04),0 10px 30px rgba(70,45,20,.07);
+  --bg:#F5F2EE; --card:#FFFFFF; --card2:#F8F6F3; --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.05);
+  --sleep:#5753D6; --nap:#8C88EE; --sleep-t:rgba(87,83,214,.12);
+  --feed:#DF5F2D; --feed-t:rgba(223,95,45,.12); --on-feed:#fff;
+  --ok:#1C9752; --ok-t:rgba(28,151,82,.12); --warn:#C27200; --warn-t:rgba(194,114,0,.13); --bad:#D3303A; --bad-t:rgba(211,48,58,.11);
+  --sky1:#FFE3CC; --sky2:#FFF7EE; --b1:#FFB07A; --b2:#FFD97A; --b3:#FFB3C4; --star:#6B5FD0; --stars:0;
+  color-scheme:light;
+}
+html.sky-nap{
+  --ink:#191736; --ink2:#4E4B79; --muted:#827FA8; --line:rgba(45,35,130,.10); --track:rgba(45,35,130,.08);
+  --glass:rgba(255,255,255,.55); --glass-b:rgba(255,255,255,.7); --glass-s:0 1px 1px rgba(45,35,130,.04),0 10px 30px rgba(45,35,130,.08);
+  --sky1:#E2DEFF; --sky2:#F6F4FF; --b1:#B3AAFF; --b2:#A9CBFF; --b3:#E4B8FF; --star:#7067E0; --stars:.55;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --ink:#F6EFE7; --ink2:#CFC3B6; --muted:#9A8E81; --line:rgba(255,240,220,.10); --track:rgba(255,240,220,.10);
+    --glass:rgba(255,255,255,.065); --glass-b:rgba(255,255,255,.09); --glass-s:none;
+    --bg:#0C0B0A; --card:#1B1917; --card2:#24211E; --shadow:none;
+    --sleep:#8E8AFF; --nap:#6763D8; --sleep-t:rgba(142,138,255,.16); --feed:#FF8A5A; --feed-t:rgba(255,138,90,.15); --on-feed:#1E0D06;
+    --ok:#40CC7C; --ok-t:rgba(64,204,124,.14); --warn:#FFB443; --warn-t:rgba(255,180,67,.15); --bad:#FF6268; --bad-t:rgba(255,98,104,.15);
+    --sky1:#24170F; --sky2:#0B0908; --b1:#7E3B17; --b2:#5F4512; --b3:#64213A; --star:#FFE7C7; --stars:0; color-scheme:dark }
+  html.sky-nap{ --ink:#EFEDFF; --ink2:#C3C0EE; --muted:#8E8BB8; --line:rgba(200,195,255,.11); --track:rgba(200,195,255,.10);
+    --glass:rgba(255,255,255,.06); --glass-b:rgba(255,255,255,.09); --bg:#0B0A16; --card:#181630; --card2:#211F3B;
+    --sky1:#1B1640; --sky2:#09081A; --b1:#4B3CB0; --b2:#22479A; --b3:#5E2B8F; --star:#D9D6FF; --stars:.8 }
+}
+html.sky-night{
+  --ink:#ECEBFF; --ink2:#BFC0EA; --muted:#8486B4; --line:rgba(190,195,255,.11); --track:rgba(190,195,255,.10);
+  --glass:rgba(255,255,255,.06); --glass-b:rgba(255,255,255,.09); --glass-s:none;
+  --bg:#080A18; --card:#14172C; --card2:#1C2038; --shadow:none;
+  --sleep:#9C99FF; --nap:#6E6BDD; --sleep-t:rgba(156,153,255,.16); --feed:#FF8E63; --feed-t:rgba(255,142,99,.15); --on-feed:#1E0D06;
+  --ok:#44CF80; --ok-t:rgba(68,207,128,.14); --warn:#FFB64A; --warn-t:rgba(255,182,74,.15); --bad:#FF656B; --bad-t:rgba(255,101,107,.15);
+  --sky1:#111634; --sky2:#04050D; --b1:#2E3B8C; --b2:#1C2C6C; --b3:#45287A; --star:#FFFFFF; --stars:1; color-scheme:dark }
+html.night{
+  --ink:#E2826F; --ink2:#C46A59; --muted:#874539; --line:rgba(226,130,111,.13); --track:rgba(226,130,111,.11);
+  --glass:rgba(226,130,111,.05); --glass-b:rgba(226,130,111,.09); --glass-s:none;
+  --bg:#000; --card:#100504; --card2:#180807; --shadow:none;
+  --sleep:#C65E4A; --nap:#93463A; --sleep-t:rgba(198,94,74,.16); --feed:#E27657; --feed-t:rgba(226,118,87,.15); --on-feed:#140504;
+  --ok:#B57449; --ok-t:rgba(181,116,73,.15); --warn:#DA8A4A; --warn-t:rgba(218,138,74,.15); --bad:#EE5E49; --bad-t:rgba(238,94,73,.16);
+  --sky1:#070100; --sky2:#000; --b1:#2A0A05; --b2:#1C0603; --b3:#240804; --star:#C65E4A; --stars:.45; color-scheme:dark }
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;color:var(--ink);
+  font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+html{background:var(--sky2)} body{background:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+svg{display:block}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- the living sky ---------- */
+.sky{position:fixed;inset:0;z-index:-1;overflow:hidden;background:linear-gradient(180deg,var(--sky1) 0%,var(--sky2) 62%);transition:background-color 1.2s}
+.sky .blob{position:absolute;border-radius:50%;filter:blur(50px);opacity:.85;transition:background 1.5s}
+.sky .b1{width:62vmax;height:62vmax;left:-22vmax;top:-26vmax;background:var(--b1);animation:drift1 26s ease-in-out infinite alternate}
+.sky .b2{width:52vmax;height:52vmax;right:-24vmax;top:2vmax;background:var(--b2);animation:drift2 31s ease-in-out infinite alternate}
+.sky .b3{width:46vmax;height:46vmax;left:8vmax;top:38vmax;background:var(--b3);opacity:.45;animation:drift3 37s ease-in-out infinite alternate}
+@keyframes drift1{to{transform:translate(9vmax,7vmax) scale(1.12)}}
+@keyframes drift2{to{transform:translate(-10vmax,9vmax) scale(.9)}}
+@keyframes drift3{to{transform:translate(7vmax,-8vmax) scale(1.15)}}
+#stars{position:absolute;inset:0;width:100%;height:100%;opacity:var(--stars);transition:opacity 1.5s}
+html.night .sky .blob{opacity:.5}
+.app.due .feedp{animation:due 2.4s ease-in-out infinite}
+@keyframes due{0%,100%{box-shadow:var(--glass-s),0 0 0 0 color-mix(in srgb,var(--feed) 0%,transparent)}50%{box-shadow:var(--glass-s),0 0 0 6px color-mix(in srgb,var(--feed) 22%,transparent)}}
+
+.app{max-width:540px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 10px) 18px calc(var(--bottom,120px) + 24px)}
+.glass{background:var(--glass);border:1px solid var(--glass-b);box-shadow:var(--glass-s);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);border-radius:24px}
+
+/* ---------- top ---------- */
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
+.who{min-width:0}
+.who b{display:block;font-size:15px;font-weight:700;letter-spacing:-.01em}
+.who .sub2{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);font-weight:600;white-space:nowrap}
+.sync{display:inline-flex;align-items:center;gap:5px;border:0;background:none;color:inherit;font-size:13px;font-weight:600;padding:0}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)} .dot.busy{background:var(--warn);animation:blink 1s ease-in-out infinite} .dot.err{background:var(--bad)}
+@keyframes blink{50%{opacity:.3}}
+.tb{display:flex;gap:8px}
+.ib{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;padding:0;color:var(--ink2);border:1px solid var(--glass-b);background:var(--glass);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.ib svg{width:19px;height:19px}
+html.night #moonBtn{color:var(--sleep)}
+
+/* ---------- hero: what is happening right now ---------- */
+.hero{padding:26px 4px 8px;text-align:left}
+.h-state{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:700;letter-spacing:.02em;color:var(--ink2)}
+.h-state .hi{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--glass);border:1px solid var(--glass-b);color:var(--sleep)}
+.h-state .hi svg{width:16px;height:16px}
+.h-state.awake .hi svg{animation:spin 24s linear infinite;color:var(--warn)}
+.h-state.asleep .hi svg{animation:rock 5s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes rock{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(10deg)}}
+.h-clock{font-size:84px;font-weight:200;letter-spacing:-.04em;line-height:1;margin:12px 0 0 -3px;font-variant-numeric:proportional-nums;white-space:nowrap}
+.h-clock .u{font-size:30px;font-weight:300;letter-spacing:-.02em;color:var(--ink2);margin:0 6px 0 2px}
+.h-clock .sec{font-size:30px;font-weight:300;color:var(--muted);letter-spacing:0;display:inline-block;min-width:1.4em;font-variant-numeric:tabular-nums}
+.h-since{font-size:15px;color:var(--muted);margin-top:8px;font-weight:500}
+.h-line{font-size:20px;font-weight:600;letter-spacing:-.015em;margin-top:18px;line-height:1.3}
+.h-line b{font-weight:800}
+.h-line .rel{color:var(--ink2);font-weight:500}
+.h-line.warn,.h-line.warn .rel{color:var(--warn)} .h-line.bad,.h-line.bad .rel{color:var(--bad)}
+.prog{position:relative;height:6px;border-radius:3px;background:var(--track);margin-top:14px;overflow:visible}
+.prog i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,color-mix(in srgb,var(--c,var(--sleep)) 45%,transparent),var(--c,var(--sleep)));transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.prog i::after{content:"";position:absolute;right:-5px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;background:var(--c,var(--sleep));box-shadow:0 0 0 4px color-mix(in srgb,var(--c,var(--sleep)) 22%,transparent);animation:glow 2.2s ease-in-out infinite}
+@keyframes glow{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--c,var(--sleep)) 8%,transparent)}}
+.prog.warn{--c:var(--warn)} .prog.bad{--c:var(--bad)}
+.prog-l{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted);margin-top:7px;font-variant-numeric:tabular-nums;font-weight:600}
+
+/* ---------- feed panel ---------- */
+.feedp{--c:var(--feed);padding:16px 18px;margin:22px 0 0}
+.fp-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.fp-lab{font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;display:flex;align-items:center;gap:7px}
+.fp-lab i{width:8px;height:8px;border-radius:50%;background:var(--feed)}
+.fp-big{font-size:30px;font-weight:700;letter-spacing:-.03em;margin-top:5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fp-big small{font-size:16px;font-weight:600;color:var(--muted);letter-spacing:0;margin-left:3px}
+.fp-sub{font-size:14px;color:var(--muted);margin-top:2px}
+.fp-r{text-align:right;flex:none}
+.fp-r .fp-lab{justify-content:flex-end}
+.fp-t{font-size:30px;font-weight:700;letter-spacing:-.03em;margin-top:5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fp-rel{font-size:14px;font-weight:600;color:var(--ink2);margin-top:2px}
+.feedp.soon .fp-rel{color:var(--feed)} .feedp.warn .fp-rel,.feedp.warn .fp-t{color:var(--warn)} .feedp.bad .fp-rel,.feedp.bad .fp-t{color:var(--bad)}
+.feedp .prog{margin-top:14px}
+.side{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:14.5px;color:var(--ink2);font-weight:600}
+.side .pill{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--feed);color:var(--on-feed);font-weight:800;font-size:14px}
+.vitr{display:flex;align-items:center;gap:12px;margin-top:14px;padding-top:13px;border-top:1px solid var(--line)}
+.vitr .vi{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--ok-t);color:var(--ok);flex:none}
+.vitr .vi svg{width:16px;height:16px}
+.vitr .vt{flex:1;font-size:14.5px;font-weight:600} .vitr .vt span{display:block;font-size:13px;color:var(--muted);font-weight:500}
+.vitr.late .vi{background:var(--warn-t);color:var(--warn)} .vitr.late .vt span{color:var(--warn);font-weight:600}
+.vitr .give{border:0;border-radius:999px;background:var(--ok);color:#fff;font-weight:700;font-size:15px;padding:9px 16px}
+
+/* ---------- notices ---------- */
+.notice{--c:var(--sleep);padding:15px 16px;margin:18px 0 0;border-radius:22px;background:var(--glass);border:1.5px solid color-mix(in srgb,var(--c) 40%,transparent);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);animation:rise .5s cubic-bezier(.2,.8,.2,1)}
+.notice.warn{--c:var(--warn)}
+.n-t{font-size:16px;font-weight:700} .n-s{font-size:14px;color:var(--ink2);margin-top:3px}
+.n-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.n-b button{border:0;border-radius:999px;padding:9px 14px;font-size:14.5px;font-weight:700;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)}
+.n-b button.pri{background:var(--c);color:#fff} html.night .n-b button.pri{color:var(--on-feed)}
+.n-b button.skip{background:none;color:var(--muted);margin-left:auto}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* ---------- the river: what's coming, now, and everything before ---------- */
+.river{margin-top:30px}
+.rv-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:28px 4px 10px}
+.rv-h b{font-size:21px;font-weight:800;letter-spacing:-.02em}
+.rv-h span{font-size:13px;color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
+.rv-h:first-child{margin-top:0}
+.strip{position:relative;height:22px;border-radius:7px;background:var(--track);overflow:hidden;margin:0 4px 4px}
+.strip .g{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.strip .s{position:absolute;top:0;bottom:0;background:var(--sleep);border-radius:4px}
+.strip .s.nap{background:var(--nap)}
+.strip .p{position:absolute;top:3px;bottom:3px;border-radius:4px;border:1.5px dashed color-mix(in srgb,var(--sleep) 55%,transparent)}
+.strip .f{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--feed)}
+.strip .now{position:absolute;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:var(--ink)}
+.strip-ax{display:flex;justify-content:space-between;font-size:10.5px;color:var(--muted);margin:0 4px 12px;font-variant-numeric:tabular-nums}
+.ev{position:relative;display:flex;align-items:stretch;gap:12px;width:100%;border:0;background:none;padding:0;text-align:left;color:var(--ink)}
+.ev .tm{width:50px;flex:none;text-align:right;padding-top:13px;font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink2)}
+.ev .tm small{display:block;font-size:11px;color:var(--muted);font-weight:600}
+.ev .ln{position:relative;width:22px;flex:none}
+.ev .ln::before{content:"";position:absolute;left:10px;top:0;bottom:0;width:2px;background:var(--line)}
+.ev:first-of-type .ln::before{top:18px}
+.ev .nd{position:absolute;left:3px;top:12px;width:16px;height:16px;border-radius:50%;background:var(--sky2);border:3px solid var(--c,var(--sleep))}
+.ev .bx{flex:1;min-width:0;margin:4px 0;padding:10px 14px;border-radius:18px;background:var(--glass);border:1px solid var(--glass-b);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.ev .bx b{display:block;font-size:15.5px;font-weight:650;letter-spacing:-.01em}
+.ev .bx span{display:block;font-size:13.5px;color:var(--muted);margin-top:1px}
+.ev .dur{height:5px;border-radius:3px;background:var(--c);margin-top:8px;opacity:.75}
+.ev.feed{--c:var(--feed)} .ev.sleep{--c:var(--sleep)} .ev.nap{--c:var(--nap)} .ev.vit{--c:var(--ok)}
+.ev.ghost .bx{background:none;border:1.5px dashed color-mix(in srgb,var(--c) 45%,transparent);-webkit-backdrop-filter:none;backdrop-filter:none}
+.ev.ghost .nd{background:none;border-style:dashed}
+.ev.ghost .tm{color:var(--muted);font-weight:600}
+.ev.ghost .bx b{color:var(--ink2)}
+.ev.live .nd{background:var(--c);animation:pulse 2s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 50%,transparent)}100%{box-shadow:0 0 0 12px color-mix(in srgb,var(--c) 0%,transparent)}}
+.ev.enter{animation:enter .7s cubic-bezier(.2,.9,.25,1.2)}
+.ev.enter .bx{animation:flash 1.6s ease-out}
+@keyframes enter{from{opacity:0;transform:translateY(-16px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes flash{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 0%,transparent);background:color-mix(in srgb,var(--c) 22%,var(--glass))}100%{background:var(--glass)}}
+.nowmark{display:flex;align-items:center;gap:12px;margin:6px 0}
+.nowmark .tm{width:50px;text-align:right;font-size:12.5px;font-weight:800;letter-spacing:.08em;color:var(--ink)}
+.nowmark .ln{flex:1;height:2px;border-radius:1px;background:linear-gradient(90deg,var(--ink),transparent)}
+.ev .act{margin-top:9px}
+.ev .act button{border:0;border-radius:999px;padding:7px 14px;font-weight:700;font-size:14px;background:var(--ok);color:#fff}
+.more-days{display:block;margin:22px auto 0;border:1px solid var(--glass-b);background:var(--glass);border-radius:999px;padding:11px 20px;font-weight:700;font-size:15px;color:var(--ink2);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.empty{color:var(--muted);font-size:14.5px;padding:8px 4px}
+
+/* ---------- the buttons, floating at the bottom ---------- */
+.actions{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:0 12px calc(env(safe-area-inset-bottom) + 10px);pointer-events:none}
+.acts-in{max-width:540px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr 1.75fr 48px;gap:7px;padding:7px;border-radius:30px;pointer-events:auto;
+  background:var(--glass);border:1px solid var(--glass-b);box-shadow:0 12px 40px rgba(0,0,0,.14);-webkit-backdrop-filter:blur(26px) saturate(170%);backdrop-filter:blur(26px) saturate(170%)}
+@media (prefers-color-scheme: light){ html.sky-day:not(.night) .acts-in{background:rgba(255,255,255,.72)} }
+.ab{position:relative;border:0;border-radius:22px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 6px;background:var(--glass);color:var(--ink);transition:transform .15s cubic-bezier(.3,.7,.4,1.5),background .3s;min-width:0}
+.ab:active{transform:scale(.92)}
+.ab b{font-size:17px;font-weight:750;letter-spacing:-.01em;line-height:1.1;white-space:nowrap}
+.ab small{font-size:11.5px;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;margin-top:2px}
+.ab.feed b{color:var(--feed)}
+.ab.feed.on{background:var(--feed);color:var(--on-feed)} .ab.feed.on b{color:var(--on-feed)} .ab.feed.on small{color:color-mix(in srgb,var(--on-feed) 85%,transparent)}
+.ab.feed.on::after{content:"";position:absolute;inset:-3px;border-radius:25px;border:2px solid var(--feed);opacity:0;animation:halo 2.6s ease-out infinite}
+@keyframes halo{0%{opacity:.7;transform:scale(.96)}100%{opacity:0;transform:scale(1.08)}}
+.ab.sleep{flex-direction:row;gap:8px;background:var(--sleep);color:#fff}
+.ab.sleep b{color:#fff} .ab.sleep small{color:rgba(255,255,255,.8)} .ab.sleep .dtx{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.ab.sleep svg{width:20px;height:20px;flex:none}
+html.night .ab.sleep,html.night .ab.sleep b{color:var(--on-feed)} html.night .ab.sleep small{color:color-mix(in srgb,var(--on-feed) 80%,transparent)}
+.ab.more svg{width:22px;height:22px;color:var(--ink2)}
+html.night .ab{min-height:74px}
+.pop{position:fixed;z-index:70;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;display:grid;place-items:center;background:var(--ok);color:#fff;pointer-events:none;animation:pop .95s cubic-bezier(.2,.8,.2,1) forwards}
+.pop svg{width:28px;height:28px}
+@keyframes pop{0%{transform:scale(.3);opacity:0}25%{transform:scale(1.08);opacity:1}55%{transform:scale(1)}100%{transform:translateY(-70px) scale(.8);opacity:0}}
+@media (prefers-reduced-motion: reduce){ *,*::before,*::after{animation:none!important;transition:none!important} }
+@media (max-width:360px){ .tb{gap:6px} .ib{width:36px;height:36px} .who .sub2 #hdK{display:none}  .h-clock{font-size:70px} .acts-in{grid-template-columns:1fr 1fr 1.4fr 46px;gap:6px;padding:6px} .ab b{font-size:15.5px} .ab.sleep svg{display:none} .fp-big,.fp-t{font-size:25px} }
+
+/* ---------- setup ---------- */
+#setup{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:24px;gap:12px;max-width:480px;margin:0 auto}
+#setup h1{margin:0;font-size:28px} #setup p{margin:0;color:var(--muted);font-size:15px}
+#setup input{font:inherit;padding:13px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%}
+#setup button{border:0;border-radius:12px;padding:15px;font:inherit;font-weight:700;background:var(--sleep);color:#fff}
+#a2hs{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:30;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 40px 12px 14px;font-size:14px}
+#a2hs button{position:absolute;right:6px;top:6px;border:0;background:none;color:inherit;font-size:20px;padding:4px 8px}
+
+/* ---------- Insights (same calculations as before, new look) ---------- */
+.p-h{display:flex;flex-direction:column;gap:2px;margin:0 0 12px}
+.p-h b{font-size:17px;font-weight:700;letter-spacing:-.01em} .p-h span{font-size:13.5px;color:var(--muted)}
+.p-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.p-t{background:var(--card2);border-radius:14px;padding:12px}
+.p-l{font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.p-v{font-size:25px;font-weight:700;letter-spacing:-.025em;margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.p-v small{font-size:14px;font-weight:600;color:var(--ink2)}
+.p-s{font-size:12.5px;color:var(--muted);margin-top:2px;min-height:16px}
+.p-d{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);margin-top:6px}
+.p-list{display:flex;flex-direction:column}
+.p-r{display:flex;align-items:center;gap:14px;padding:9px 0;border-top:1px solid var(--line)}
+.p-r:first-child{border-top:0}
+.p-r>b{width:54px;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums;flex:none}
+.p-r span{display:block;font-size:15px;font-weight:600} .p-r small{display:block;font-size:13px;color:var(--muted)}
+.p-r.nap>b{color:var(--sleep)} .p-r.bed>b{color:var(--sleep)}
+.p-foot{font-size:13px;color:var(--muted);margin-top:12px;line-height:1.4}
+.p-chart{position:relative;display:flex;align-items:flex-end;gap:3px;height:124px;padding-top:6px}
+.p-b{flex:1;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:5px;min-width:0}
+.p-b i{display:block;width:100%;max-width:18px;border-radius:5px 5px 2px 2px;opacity:.38}
+.p-b.cur i{opacity:1}
+.p-b span{font-size:10.5px;color:var(--muted);height:14px;line-height:14px}
+.p-avg{position:absolute;left:0;right:0;border-top:1.5px dashed var(--muted);opacity:.6;pointer-events:none}
+.p-key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted);margin-top:8px}
+.p-key span{display:flex;align-items:center;gap:6px} .p-key i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.p-key i.ln{width:16px;height:0;border-top:1.5px dashed var(--muted);border-radius:0}
+.p-mini{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.p-mini span{display:block;font-size:12px;color:var(--muted);font-weight:600} .p-mini b{display:block;font-size:16px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.p-wkwrap{overflow-x:auto;margin:0 -4px}
+.p-wk{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
+.p-wk th{font-size:12px;color:var(--muted);font-weight:700;text-align:right;padding:4px 6px 8px;line-height:1.2;vertical-align:bottom}
+.p-wk th small{font-weight:500}
+.p-wk td{text-align:right;padding:8px 6px;border-top:1px solid var(--line);white-space:nowrap}
+.p-wk td:first-child{text-align:left;color:var(--ink2);font-weight:600;white-space:normal}
+.p-wk td.cur{font-weight:700;color:var(--ink)}
+.p-help{background:var(--card2);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.p-help b{font-size:15px} .p-help p{margin:4px 0;font-size:14.5px;color:var(--ink2)} .p-help p b{color:var(--ink)} .p-help small{font-size:12.5px;color:var(--muted)}
+.segn{display:flex}
+
+/* ---------- toast ---------- */
+.toast{position:fixed;left:50%;bottom:calc(var(--bottom,150px) + 10px);z-index:40;transform:translate(-50%,10px);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;
+  background:var(--ink);color:var(--bg);font-size:14.5px;font-weight:600;border-radius:14px;padding:11px 14px;width:max-content;max-width:calc(100% - 24px);display:flex;align-items:center;gap:8px;flex-wrap:wrap;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast .tt{margin-right:4px}
+.toast button{border:0;border-radius:999px;background:color-mix(in srgb,var(--bg) 20%,transparent);color:inherit;font-weight:700;font-size:14px;padding:6px 12px}
+
+/* ---------- sheets ---------- */
+.ov{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.38);opacity:0;pointer-events:none;transition:opacity .2s}
+.ov.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;max-width:560px;margin:0 auto;background:var(--bg);border-radius:22px 22px 0 0;
+  padding:8px 16px calc(20px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);visibility:hidden}
+.sheet.on{transform:none;visibility:visible}
+.grab{width:38px;height:5px;border-radius:3px;background:var(--muted);opacity:.35;margin:2px auto 12px}
+.sheet h3{font-size:23px;font-weight:800;letter-spacing:-.02em;margin:2px 2px 4px}
+.sh-sub{font-size:14.5px;color:var(--muted);margin:0 2px 12px}
+.sh-sub b{color:var(--ink)}
+.fld{background:var(--card);border-radius:14px;padding:12px 14px;margin:10px 0}
+.fld label{display:block;font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:0 0 9px}
+.seg{display:flex;background:var(--track);border-radius:11px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:none;border-radius:9px;padding:9px 6px;font-weight:600;font-size:15px;color:var(--ink2);min-width:0}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+html.night .seg button.on{background:var(--sleep-t)}
+.seg.sm button{padding:7px 4px;font-size:13.5px}
+.dt,.tctl input,.fld input[type=text]{width:100%;font:inherit;font-size:17px;padding:11px 12px;border-radius:11px;border:1px solid var(--line);background:var(--card2);color:var(--ink);-webkit-appearance:none;appearance:none;min-height:46px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.chips button{border:0;border-radius:999px;background:var(--track);padding:7px 11px;font-size:13.5px;font-weight:600;color:var(--ink2)}
+.chips button.on{background:var(--sleep);color:#fff}
+.tctl{display:flex;gap:8px;align-items:center}
+.tctl input{flex:1;text-align:center;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.tctl button{border:0;border-radius:11px;background:var(--track);font-weight:700;font-size:15px;padding:12px 13px;color:var(--ink2);flex:none}
+.tday{font-size:13.5px;color:var(--muted);margin-top:7px;text-align:center}
+.press{border-top:1px solid var(--line);margin-top:4px;padding-top:4px} .press:first-of-type{border-top:0}
+.mini-del{border:0;background:none;color:var(--bad);font-weight:600;font-size:14px;padding:4px 2px 8px}
+.acts{display:flex;gap:10px;margin-top:16px}
+.acts button{flex:1;border:0;border-radius:14px;padding:15px;font-weight:700;font-size:16px}
+.b-sec{background:var(--card);color:var(--ink)}
+.b-pri{background:var(--sleep);color:#fff} html.night .b-pri{color:var(--on-feed)}
+.b-pri:disabled{opacity:.55}
+.b-del{display:block;width:100%;margin-top:10px;border:0;border-radius:14px;padding:14px;background:none;color:var(--bad);font-weight:700;font-size:15px}
+.b-del.arm{background:var(--bad);color:#fff}
+.err{color:var(--bad);font-size:14px;font-weight:600;margin-top:10px} .err:empty{display:none}
+.menu{background:var(--card);border-radius:16px;overflow:hidden;margin:10px 0 14px}
+.mi{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:12px 14px;text-align:left;color:var(--ink);border-top:1px solid var(--line)}
+.mi:first-child{border-top:0}
+.mi .ico{background:var(--track);color:var(--ink2)}
+.mi .tx{flex:1;min-width:0} .mi b{display:block;font-size:16px;font-weight:600} .mi small{display:block;font-size:13px;color:var(--muted)}
+.mi.danger .ico{background:var(--bad-t);color:var(--bad)}
+.mi.arm{background:var(--bad-t)} .mi.arm b{color:var(--bad)}
+.setgrp{margin-top:20px}
+.setgrp>div:first-child{font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:0 4px 7px}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--card);padding:11px 14px;border-top:1px solid var(--line)}
+.setgrp>.setrow:nth-child(2){border-top:0;border-top-left-radius:14px;border-top-right-radius:14px}
+.setgrp>.setrow:last-child{border-bottom-left-radius:14px;border-bottom-right-radius:14px}
+.setrow>span{font-size:15px;font-weight:600;min-width:0} .setrow small{display:block;font-size:12.5px;color:var(--muted);font-weight:500;margin-top:1px}
+.setrow input{width:118px;flex:none;font:inherit;font-size:16px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--card2);color:var(--ink);text-align:right;-webkit-appearance:none;appearance:none;min-height:38px}
+#wset{background:var(--card);border-radius:14px;padding:12px 14px}
+.agegrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:var(--card);border-radius:14px;padding:12px}
+.agegrid label{font-size:12px;color:var(--muted);font-weight:600}
+.agegrid input{width:100%;font:inherit;font-size:16px;padding:7px;border-radius:9px;border:1px solid var(--line);background:var(--card2);color:var(--ink);margin-top:3px;text-align:center}
+.agegrid label.cur{color:var(--sleep)}
+.hint{font-size:12.5px;color:var(--muted);margin:7px 4px 0}
+
+/* summary for the health nurse */
+.sum h4{margin:16px 2px 7px;font-size:12.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.sum .kv{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sum .kv div{background:var(--card);border-radius:12px;padding:10px 12px}
+.sum .kv b{display:block;font-size:18px;font-variant-numeric:tabular-nums}.sum .kv span{font-size:12.5px;color:var(--muted)}
+.sum table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;background:var(--card);border-radius:12px;overflow:hidden}
+.sum th{font-size:11.5px;color:var(--muted);font-weight:700;text-align:right;padding:8px 5px;border-bottom:1px solid var(--line)}
+.sum td{text-align:right;padding:7px 5px;border-bottom:1px solid var(--line)}
+.sum th:first-child,.sum td:first-child{text-align:left;padding-left:10px} .sum th:last-child,.sum td:last-child{padding-right:10px}
+.sum .note{font-size:12.5px;color:var(--muted);margin:10px 2px 0}
+#printArea{display:none}
+@media print{
+  body>*{display:none!important} #printArea{display:block!important;color:#000;background:#fff;padding:0 6mm;font-size:12px}
+  #printArea .kv div{background:#f2f2f2} #printArea th,#printArea td{border-color:#ccc} #printArea table{background:#fff}
+  html,body{background:#fff!important}
+}
+
+/* cards inside sheets (patterns) */
+.card{background:var(--card);border-radius:20px;padding:16px;margin:0 0 12px;box-shadow:var(--shadow)}
+.ico{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:800;font-size:14px}
+.ico svg{width:17px;height:17px}
+.setrow input[type=date],.setrow input[type=time]{width:150px}
+.toast{bottom:calc(var(--bottom,120px) + 8px)}
+</style>
+</head>
+<body>
+<div class="sky" aria-hidden="true"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><canvas id="stars"></canvas></div>
+<div class="app" id="app">
+  <header class="top">
+    <div class="who"><b id="hdDay">&nbsp;</b><div class="sub2"><span id="hdK"></span><button class="sync" id="sync" onclick="refresh()" aria-label="Update now"><span class="dot busy" id="dot"></span><span id="synctxt">Loading…</span></button></div></div>
+    <div class="tb">
+      <button class="ib" id="insBtn" onclick="openInsights()" aria-label="Patterns and summary"></button>
+      <button class="ib" id="moonBtn" onclick="toggleNight()" aria-label="Night mode"></button>
+      <button class="ib" id="gearBtn" onclick="openSettings()" aria-label="Settings"></button>
+    </div>
+  </header>
+
+  <section class="hero" id="hero">
+    <div class="h-state" id="hState"></div>
+    <div class="h-clock" id="hClock">&nbsp;</div>
+    <div class="h-since" id="hSince"></div>
+    <div class="h-line" id="hLine"></div>
+    <div id="hProg"></div>
+  </section>
+
+  <div id="missAsk"></div>
+  <div class="notice" id="placeAsk" hidden></div>
+  <section class="feedp glass" id="feedp"><div class="empty">Loading…</div></section>
+
+  <section class="river" id="river"></section>
+</div>
+
+<div class="actions" id="bottom"><div class="acts-in" id="dock"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="ov" id="ov" onclick="closeSheet()"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetBody"></div></div>
+<script type="text/plain" id="wsrc">
+// Baby log – lock screen & home screen widget for Scriptable
+// ------------------------------------------------------------------
+// 1) Paste your two links and the key between the quotes below.
+// 2) Run once in Scriptable to check it works, then add the widget.
+// ------------------------------------------------------------------
+const WIDGET_LINK = "PASTE THE WIDGET LINK HERE";   // the 2nd deployment (Execute as: Me, Anyone)
+const WIDGET_KEY  = "PASTE THE KEY FROM THE APP";   // ⚙️ Settings → Lock screen widget → Show
+const APP_LINK    = "PASTE YOUR NORMAL APP LINK";   // opens when you tap the widget
+// ------------------------------------------------------------------
+
+// ---- the same calculations as the app (copied from Index.html) ----
+
+var DATA = null, M = null, skew = 0, busy = false, undoArmed = 0, NAPN = null;
+var NAP_TOD=0, NAP_PLACE=0, SHIFT_KD=3, SHIFT_KM=2, SHIFT_MIN=10, SHIFT_PCT=0.10, NSHIFT_K=0;
+var RECENT_W = 0.4; // how much the last 3 days count compared with the whole week
+var DAY = 864e5, MIN = 6e4, HOUR = 36e5;
+
+/* ---------- utilities ---------- */
+
+function now(){return Date.now()+skew}
+function parseLocal(s){var p=s.split(/[-T:]/).map(Number);return new Date(p[0],p[1]-1,p[2],p[3],p[4],p[5]||0).getTime()}
+function hm(t){var d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())}
+function pad(n){return (n<10?'0':'')+n}
+function minsOfDay(t){var d=new Date(t);return d.getHours()*60+d.getMinutes()}
+function toMin(s){var p=s.split(':');return +p[0]*60+ +p[1]}
+function startOfDay(t){var d=new Date(t);d.setHours(0,0,0,0);return d.getTime()}
+function dur(ms,short){
+  if(ms<0)ms=0;var m=Math.floor(ms/MIN),h=Math.floor(m/60);m=m%60;
+  if(short)return h?h+'h '+pad(m)+'m':m+' min';
+  return h?h+' h '+pad(m)+' min':m+' min';
+}
+function bigDur(ms){
+  if(ms<0)ms=0;var m=Math.floor(ms/MIN),h=Math.floor(m/60);m=m%60;
+  return h?h+'<small>h</small>'+pad(m)+'<small>m</small>':m+'<small>min</small>';
+}
+function dayName(t){
+  var d0=startOfDay(now()),d=startOfDay(t);
+  if(d===d0)return 'Today'; if(d===d0-DAY)return 'Yesterday';
+  return new Date(t).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
+}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+
+/* ---------- model: same rules as the sheet ---------- */
+function classify(t){t=t.toLowerCase();
+  if(/undo|fortryd/.test(t))return 'Undo';
+  if(/asleep|sover|sleep/.test(t))return 'Asleep';
+  if(/awake|vågen|wake/.test(t))return 'Awake';
+  if(/diaper|nappy|\bble\b/.test(t))return 'Diaper';
+  if(/vitamin/.test(t))return 'Vitamin';
+  return 'Feed';}
+function sideOf(t){t=t.toLowerCase();
+  if(/bouth|both|begge/.test(t))return 'Both';
+  if(/right|højre/.test(t))return 'Right';
+  if(/left|venstre/.test(t))return 'Left';
+  return '';}
+
+function build(data){
+  var S=data.settings, ev=data.rows.map(function(r){return{t:parseLocal(r[0]),iso:r[0],row:r[2],type:classify(r[1]),side:sideOf(r[1]),place:r[3]||''}});
+  if(!S.places||!S.places.length) S.places=['Pram','Bed','Mattress'];
+  for(var i=0;i<ev.length;i++){ if(ev[i+1]&&ev[i+1].type==='Undo') ev[i].cancel=true; } // sheet order, like the sheet does
+  ev.sort(function(a,b){return a.t-b.t||(a.row||0)-(b.row||0)});
+  var valid=ev.filter(function(e){return !e.cancel&&e.type!=='Undo'});
+  var ns=toMin(S.nightStart), ne=toMin(S.nightEnd);
+  function isNight(t){var m=minsOfDay(t);return ns>ne?(m>=ns||m<ne):(m>=ns&&m<ne)}
+
+  // feeds
+  var feeds=[], last=null;
+  valid.forEach(function(e){ if(e.type!=='Feed')return;
+    if(!last||e.t-last.end>=S.groupMin*MIN){ last={start:e.t,end:e.t,presses:0,sides:{},first:e.side,ev:[]}; feeds.push(last); }
+    last.end=e.t; last.presses++; last.ev.push(e); if(e.side)last.sides[e.side]=1; });
+  feeds.forEach(function(f,i){
+    f.side=(f.sides.Both||(f.sides.Left&&f.sides.Right))?'Both':(f.sides.Left?'Left':(f.sides.Right?'Right':''));
+    f.interval=i?f.start-feeds[i-1].start:null; });
+
+  // sleep: collect, join short wake-ups, then decide which sleeps belong to the night
+  var LONG=4*HOUR, MERGE=15*MIN, state='', since=0, sinceEv=null, sinceMid=[], sleeps=[], wakes=[];
+  valid.forEach(function(e){ if(e.type!=='Asleep'&&e.type!=='Awake')return; if(e.type===state)return;
+    if(e.type==='Awake'&&state==='Asleep') sleeps.push({start:since,end:e.t,dur:e.t-since,a:sinceEv,b:e,mid:[]});
+    if(e.type==='Asleep'&&state==='Awake') wakes.push({start:since,end:e.t,dur:e.t-since});
+    state=e.type; since=e.t; sinceEv=e; });
+  function dropWake(t){ wakes=wakes.filter(function(w){return w.start!==t}); }
+  // woke for a few minutes and went straight back down = one sleep
+  for(var i=sleeps.length-1;i>0;i--){ var A=sleeps[i-1], B=sleeps[i], gap=B.start-A.end;
+    if(gap>=0&&gap<MERGE){ dropWake(A.end); A.mid=A.mid.concat([A.b,B.a],B.mid); A.end=B.end; A.b=B.b; A.dur=A.end-A.start; sleeps.splice(i,1); } }
+  if(state==='Asleep'&&sleeps.length){ var L=sleeps[sleeps.length-1];
+    if(since-L.end<MERGE){ sleeps.pop(); dropWake(L.end); sinceMid=L.mid.concat([L.b,sinceEv]); since=L.start; sinceEv=L.a; } }
+  // bedtime: start of the evening, including a first short sleep before the long one
+  var bedStarts=[];
+  sleeps.forEach(function(x,i){ x.long=x.dur>=LONG; x.place=x.a&&x.a.place||''; });
+  sleeps.forEach(function(x,i){ if(!x.long||minsOfDay(x.start)<12*60)return; var j=i;
+    // a "false start": put down for the night, woke for a feed, then the long sleep (only the one sleep right before, at least 15 min, from 17:45)
+    if(j>0){ var pv=sleeps[j-1]; if(x.start-pv.end<=75*MIN&&pv.dur>=15*MIN&&minsOfDay(pv.start)>=17*60+45&&x.start-pv.start<=4*HOUR){ pv.bed=true; j--; } }
+    x.bedStart=sleeps[j].start; if(x.start>=now()-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
+  var bAvg=null;
+  if(bedStarts.length){ bAvg=bedStarts.reduce(function(a,b){return a+b},0)/bedStarts.length; if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
+  sleeps.forEach(function(x){ x.kind=(x.long||x.bed||isNight(x.start))?'Night':'Nap'; });
+  function sleepEnding(t){for(var i=0;i<sleeps.length;i++)if(sleeps[i].end===t)return sleeps[i];return null}
+  function sleepStarting(t){for(var i=0;i<sleeps.length;i++)if(sleeps[i].start===t)return sleeps[i];return null}
+  wakes.forEach(function(w){ var a=sleepEnding(w.start), b=sleepStarting(w.end);
+    var an=a&&a.kind==='Night', bn=b?b.kind==='Night':isNight(w.end);
+    w.kind=an?(bn?'Night':'Morning'):(bn?'Bedtime':'Day'); });
+  var lastS=sleeps[sleeps.length-1], lastSleepKind=lastS?lastS.kind:'', lastSleepDur=lastS?lastS.dur:0;
+
+  // prediction
+  var n=now(), ageW=(n-parseLocal(S.birth+'T00:00:00'))/(7*DAY), typical=S.ageTable[0][1];
+  S.ageTable.forEach(function(r){ if(ageW>=r[0]) typical=r[1]; });
+  // his own typical awake time: the middle value of the last 7 days (ignores odd ones out and very short wake-ups)
+  function med(a){ a=a.slice().sort(function(x,y){return x-y}); return a.length?(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2):0; }
+  // his own typical awake time: the middle value of the last 7 days, leaning towards the last 3 days so it follows him as he grows
+  function own(kind){ var ok=function(w){return w.kind===kind&&w.dur>=30*MIN};
+    var wk=wakes.filter(function(w){return ok(w)&&w.start>=n-7*DAY}).map(function(w){return w.dur/MIN});
+    var rc=wakes.filter(function(w){return ok(w)&&w.start>=n-3*DAY}).map(function(w){return w.dur/MIN});
+    if(!wk.length) return {n:0,avg:0};
+    var v=med(wk); if(RECENT_W>0&&rc.length>=(kind==='Day'?5:2)) v=(1-RECENT_W)*v+RECENT_W*med(rc);
+    // a new rhythm: his last few were all clearly longer (or shorter) than the rest of the week, so go by those
+    var K=kind==='Day'?SHIFT_KD:SHIFT_KM; if(wk.length>=K+3){ var last=wk.slice(-K), bf=med(wk.slice(0,-K)), lm=med(last),
+      up=last.filter(function(x){return x>bf}).length, dn=last.filter(function(x){return x<bf}).length;
+      if((up===K||dn===K)&&Math.abs(lm-bf)>=Math.max(SHIFT_MIN,SHIFT_PCT*bf)) v=lm; }
+    return {n:wk.length, avg:v}; }
+  function blend(base,o){ if(!o.n)return base; var w=Math.min(1,o.n/S.trustN); return (1-w)*base+w*o.avg; }
+  var dayWW=blend(typical,own('Day')), mornWW=blend(typical*S.morningPct,own('Morning'));
+  var bedToday=bAvg!=null?startOfDay(n)+bAvg*MIN:null;
+  var kindNow='', expected=null, nextSleep=null, napEffect=0, napSlope=null, shortNap=lastSleepKind==='Nap'&&lastSleepDur<S.shortNap*MIN;
+  if(state==='Awake'){
+    var mNow=minsOfDay(n);
+    if(lastSleepKind==='Night'){
+      if(isNight(n)) kindNow=mNow>=12*60?'Night':((mNow>=5*60||lastSleepDur>=9*HOUR)?'Morning':'Night');
+      else kindNow='Morning';
+    } else if(lastS&&bedToday&&mNow>=16*60&&lastS.start>=bedToday-45*MIN&&n-lastS.end<90*MIN) kindNow='Evening';
+    else kindNow='Day';
+    if(kindNow==='Morning')expected=mornWW;
+    else if(kindNow==='Day'){ expected=dayWW;
+      // nap length: learned from his own last 2 weeks how much longer (or shorter) he stays up after a longer nap
+      if(lastS&&lastS.kind==='Nap'){ var P=[];
+        wakes.forEach(function(w){ if(w.kind!=='Day'||w.start<n-14*DAY||w.dur<30*MIN)return; var p=sleepEnding(w.start); if(p&&p.kind==='Nap'&&p.dur>=10*MIN)P.push([p.dur/MIN,w.dur/MIN]); });
+        if(P.length>=10){ var mx=0,my=0,sxy=0,sxx=0; P.forEach(function(q){mx+=q[0];my+=q[1]}); mx/=P.length; my/=P.length;
+          P.forEach(function(q){sxy+=(q[0]-mx)*(q[1]-my); sxx+=(q[0]-mx)*(q[0]-mx)});
+          var slope=sxx?Math.max(-0.5,Math.min(1,sxy/sxx)):0, napMid=med(P.map(function(q){return q[0]}));
+          napEffect=Math.max(-30,Math.min(30,slope*(lastS.dur/MIN-napMid))); napSlope=slope; expected+=napEffect; } } }
+    if(expected!=null)nextSleep=since+expected*MIN;
+  }
+  // late afternoon: suggest bedtime instead of one more nap
+  var isBedtime=false;
+  if(state==='Awake'&&kindNow==='Day'&&nextSleep&&bedToday){
+    if(nextSleep>=bedToday-60*MIN){
+      var bedWW=blend(dayWW,own('Bedtime'));
+      nextSleep=Math.min(Math.max(since+bedWW*MIN,bedToday-45*MIN),bedToday+90*MIN); isBedtime=true;
+    }
+  }
+  var vits=valid.filter(function(e){return e.type==='Vitamin'});
+  var lastEntry=null; for(var j=ev.length-1;j>=0;j--){ if(ev[j].type!=='Undo'&&!ev[j].cancel){lastEntry=ev[j];break;} }
+  return {S:S,vits:vits,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
+          nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,isNight:isNight,effNs:ns,
+          curKind:function(t){return state==='Asleep'?((t-since>=LONG||isNight(since))?'Night':'Nap'):''},lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
+}
+
+/* ---------- shared rules so every number in the app agrees ---------- */
+var CATNAP=15*MIN; // naps shorter than this are shown but not counted as a nap
+function isNap(s){ return s.kind==='Nap'&&s.dur>=CATNAP; }
+// sleep inside a time window (a night that crosses midnight is split between the two days)
+function sleepIn(a,b,kind){ return M.sleeps.reduce(function(t,s){ if(kind&&s.kind!==kind)return t; return t+Math.max(0,Math.min(s.end,b)-Math.max(s.start,a)); },0); }
+function dayEnd(t){ var e=new Date(t); e.setDate(e.getDate()+1); return e.getTime(); }
+// one night = the long sleep plus the night-time sleeps around it (false start before, night wake-ups after)
+function nightsList(){ var out=[];
+  M.sleeps.forEach(function(x,i){ if(!x.long||minsOfDay(x.start)<12*60)return; var segs=[x];
+    if(i>0&&M.sleeps[i-1].bed) segs.unshift(M.sleeps[i-1]);
+    for(var j=i+1;j<M.sleeps.length;j++){ var y=M.sleeps[j]; if(y.kind!=='Night'||y.start-segs[segs.length-1].end>3*HOUR||minsOfDay(y.start)>=9*60&&minsOfDay(y.start)<12*60)break; segs.push(y); }
+    var feeds=M.feeds.filter(function(f){return f.start>segs[0].start&&f.start<segs[segs.length-1].end}), mx=0;
+    segs.forEach(function(sg){ var pts=[sg.start].concat(feeds.filter(function(f){return f.start>sg.start&&f.start<sg.end}).map(function(f){return f.start})).concat([sg.end]);
+      for(var k=1;k<pts.length;k++)mx=Math.max(mx,pts[k]-pts[k-1]); });
+    out.push({bed:x.bedStart||x.start,start:x.start,end:segs[segs.length-1].end,stretch:mx,feeds:feeds.length,slept:segs.reduce(function(a,b){return a+b.dur},0)}); });
+  return out; }
+
+/* ---------- next feed: how long the gap usually is after a feed at this time of day ---------- */
+function nextFeedGap(t,n,longer){
+  var F=M.feeds, T=minsOfDay(t);
+  function circ(a,b){var d=Math.abs(a-b)%1440;return Math.min(d,1440-d)}
+  function med(a){a=a.slice().sort(function(x,y){return x-y});var m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2}
+  var wins=[90,150];
+  for(var w=0;w<wins.length;w++){ var a=[];
+    for(var j=1;j<F.length;j++){ var pv=F[j-1], g=F[j].start-pv.start;
+      if(g>=12*HOUR||pv.start<n-14*DAY)continue; if(circ(minsOfDay(pv.start),T)<=wins[w]) a.push(g); }
+    if(longer) a=a.filter(function(g){return g>longer});
+    if(a.length>=3) return med(a); }
+  var ints=F.filter(function(f){return f.interval&&f.interval<12*HOUR&&f.start>=n-3*DAY}).map(function(f){return f.interval});
+  return ints.length?ints.reduce(function(a,b){return a+b},0)/ints.length:0;
+}
+
+/* ---------- next feed, nap-aware: in the day he feeds when he wakes, not in the middle of a nap ---------- */
+// typical nap length for a nap starting at time s: the last nap before bedtime is shorter (in his data ~10 min),
+// so evening naps use the evening naps of the last 2 weeks; other naps keep the usual length
+function napLenFor(s,n,fallback,slept){
+  var bed=(M.bedAvg!=null?M.bedAvg:toMin(M.S.nightStart)), evStart=bed-130, m=minsOfDay(s), eve=m>=evStart&&m<bed;
+  function mid(a){ a=a.slice().sort(function(x,y){return x-y}); var k=Math.floor(a.length/2); return a.length%2?a[k]:(a[k-1]+a[k])/2; }
+  var cur=null; M.sleeps.forEach(function(x){ if(x.start===s) cur=x; }); var place=cur&&cur.place||(s===M.since&&M.state==='Asleep'&&M.sinceEv&&M.sinceEv.place)||'';
+  var naps=M.sleeps.filter(function(x){ var mm=minsOfDay(x.start), xe=mm>=evStart&&mm<bed; return x.kind==='Nap'&&x.start!==s&&x.dur>=15*MIN&&x.start>=n-14*DAY&&x.end<=n&&(eve?xe:!xe); });
+  // naps that started around the same time of day (a morning nap can be long while the late-afternoon one is short)
+  if(NAP_TOD){ var td=naps.filter(function(x){ var d=Math.abs(minsOfDay(x.start)-m); return Math.min(d,1440-d)<=NAP_TOD; }); if(td.length>=6){ naps=td; eve=true; } }
+  // where he sleeps (pram, bed, on someone): his naps there, when he has had enough of them lately
+  if(place&&NAP_PLACE){ var sp=naps.filter(function(x){return x.place===place}); if(sp.length>=4) naps=sp; else place=''; }
+  var pool=naps.map(function(x){return x.dur}), K=NSHIFT_K, shifted=false;
+  // a new rhythm: his last few naps were all clearly longer (or shorter) than before, so go by those
+  if(K&&pool.length>=K+3){ var last=pool.slice(-K), bf=mid(pool.slice(0,-K)), lm=mid(last), up=last.filter(function(d){return d>bf}).length, dn=last.filter(function(d){return d<bf}).length;
+    if((up===K||dn===K)&&Math.abs(lm-bf)>=Math.max(15*MIN,0.25*bf)){ pool=last; shifted=true; } }
+  // napping now: the typical length of his naps that lasted at least as long as this one already has
+  if(slept>0){ var longer=pool.filter(function(d){return d>slept}); if(longer.length>=(shifted?2:4)) return mid(longer); if(shifted&&!longer.length) return fallback; }
+  if((eve||place||shifted)&&pool.length>=(shifted?K:4)) return mid(pool);
+  return fallback;
+}
+function nextFeedAt(lf,n){
+  var g=nextFeedGap(lf.start,n); if(!g) return null;
+  // still asleep at night after the usual gap: use the gaps that were at least this long
+  if(M.state==='Asleep'&&M.curKind&&M.curKind(n)==='Night'&&lf.start+g<n){ var g2=nextFeedGap(lf.start,n,n-lf.start); if(g2&&lf.start+g2>n) g=g2; }
+  var t=lf.start+g, out={t:t,afterNap:false};
+  function md(a){a=a.slice().sort(function(x,y){return x-y});var m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2}
+  // down for the night and not fed since: the first night feed comes after his usual first stretch, not on the evening's short gaps
+  if(M.state==='Asleep'&&M.curKind(n)==='Night'&&lf.start<M.since+15*MIN){
+    var fs=[]; nightsList().forEach(function(x){ if(x.end>n||x.start<n-8*DAY)return;
+      var f=M.feeds.filter(function(f){return f.start>x.start})[0]; if(f&&f.start<x.end) fs.push(f.start-x.start); });
+    if(fs.length>=3){ var gone=n-M.since, lg=fs.filter(function(x){return x>gone}); return {t:M.since+(gone>md(fs)&&lg.length>=3?md(lg):md(fs)),afterNap:false}; } }
+  var napNow=M.state==='Asleep'&&M.curKind(n)==='Nap'; // napping now: the feed waits until he wakes, also early in the morning
+  if((M.isNight(t)&&!napNow)||M.kindNow==='Night'||M.kindNow==='Evening') return out;
+  var naps=M.sleeps.filter(function(x){return x.kind==='Nap'&&x.dur>=15*MIN&&x.start>=n-7*DAY&&x.end<=n});
+  if(naps.length<3) return out;
+  var napLen=md(naps.map(function(x){return x.dur})), dl=[];
+  naps.forEach(function(x){ var f=M.feeds.filter(function(f){return f.start>=x.end-10*MIN&&f.start<=x.end+45*MIN})[0]; if(f) dl.push(Math.max(0,f.start-x.end)); });
+  var delay=dl.length>=3?md(dl):10*MIN, wake=null;
+  if(M.state==='Asleep'&&M.curKind(n)==='Nap') wake=Math.max(n+5*MIN,M.since+napLenFor(M.since,n,napLen,n-M.since));            // napping now
+  else if(M.state==='Awake'&&M.nextSleep&&!M.isBedtime&&t>=M.nextSleep) wake=M.nextSleep+napLenFor(M.nextSleep,n,napLen);  // would land in the next nap
+  if(wake&&t<wake+delay){ out.t=wake+delay; out.afterNap=true; }
+  return out;
+}
+
+// ---- end of the app's calculations ----
+
+
+// the home-screen app – opens inside Scriptable, so no new Safari tabs
+const NEW_APP = "https://mgbundgaard.github.io/babylog/#u=" + encodeURIComponent(WIDGET_LINK) + "&k=" + encodeURIComponent(WIDGET_KEY);
+function openURL() { return "scriptable:///run/" + encodeURIComponent(Script.name()) + "?open=app"; }
+
+const fm = FileManager.local();
+const cachePath = fm.joinPath(fm.documentsDirectory(), "babylog-widget.json");
+
+async function postJSON(body) {
+  const req = new Request(WIDGET_LINK);
+  req.method = "POST"; req.timeoutInterval = 25;
+  req.headers = { "Content-Type": "application/json" };
+  req.body = JSON.stringify(Object.assign({ key: WIDGET_KEY }, body));
+  return await req.loadJSON();
+}
+
+async function loadData() {
+  try {
+    const req = new Request(WIDGET_LINK + (WIDGET_LINK.indexOf("?") < 0 ? "?" : "&") + "key=" + encodeURIComponent(WIDGET_KEY));
+    req.timeoutInterval = 20;
+    const d = await req.loadJSON();
+    if (d && d.rows) { fm.writeString(cachePath, JSON.stringify(d)); return { d: d, fresh: true }; }
+    if (d && d.error) return { error: d.error };
+  } catch (e) {}
+  if (fm.fileExists(cachePath)) return { d: JSON.parse(fm.readString(cachePath)), fresh: false };
+  return { error: "No connection" };
+}
+
+function realDate(t) { return new Date(t - skew); }      // the app's clock → the phone's clock
+function hmT(t) { return hm(t); }
+
+function summary() {
+  const n = now(), lf = M.feeds[M.feeds.length - 1];
+  const s = {};
+  if (lf) {
+    s.feedAt = lf.end; s.feedStart = lf.start; s.side = lf.side;
+    s.nextSide = lf.first === "Left" ? "Right" : lf.first === "Right" ? "Left" : "";
+    const nf = nextFeedAt(lf, n); s.nextFeed = nf ? nf.t : null; s.feedAfterNap = !!(nf && nf.afterNap);
+  }
+  s.state = M.state; s.since = M.since;
+  s.nextSleep = M.state === "Awake" && M.nextSleep && M.kindNow !== "Night" && M.kindNow !== "Evening" ? M.nextSleep : null;
+  s.isBedtime = M.isBedtime;
+  const d0 = startOfDay(n);
+  s.vitOn = M.S.vitOn !== false;
+  s.vitGiven = M.vits.some(v => v.t >= d0 && v.t < d0 + DAY);
+  s.vitLate = !s.vitGiven && minsOfDay(n) >= toMin(M.S.vitTime || "10:00");
+  return s;
+}
+
+function addLine(st, parts, size, color) {
+  const row = st.addStack(); row.layoutHorizontally(); row.centerAlignContent();
+  for (const p of parts) {
+    let el;
+    if (p.date) { el = row.addDate(realDate(p.date)); if (p.style === "timer") el.applyTimerStyle(); else el.applyRelativeStyle(); }
+    else el = row.addText(p.t);
+    const sz = p.size || size;
+    el.font = p.bold ? Font.boldRoundedSystemFont(sz) : Font.systemFont(sz);
+    if (color) el.textColor = color;
+    el.lineLimit = 1; el.minimumScaleFactor = 0.7;
+  }
+  return row;
+}
+
+async function build_widget() {
+  const fam = config.widgetFamily || "accessoryRectangular";
+  const w = new ListWidget();
+  w.url = openURL();
+  const res = await loadData();
+  if (res.error) { const t = w.addText("Baby log: " + res.error); t.font = Font.systemFont(12); return w; }
+  DATA = res.d; skew = parseLocal(res.d.now) - Date.now(); M = build(res.d);
+  const s = summary();
+  w.refreshAfterDate = new Date(Date.now() + 10 * 60 * 1000);
+  const sleepWord = s.state === "Asleep" ? "😴 " : s.state === "Awake" ? "☀️ " : "";
+  const napTxt = s.nextSleep ? (s.isBedtime ? " · bed ≈ " : " · nap ≈ ") + hmT(s.nextSleep) : "";
+
+  if (fam === "accessoryInline") {
+    let t = "🍼 " + (s.feedAt ? hmT(s.feedStart) : "–") + (s.nextSide ? " " + s.nextSide[0] : "");
+    t += s.state === "Asleep" ? "  😴 since " + hmT(s.since) : s.nextSleep ? "  ☀️ nap " + hmT(s.nextSleep) : "";
+    w.addText(t);
+    return w;
+  }
+  if (fam === "accessoryCircular") {
+    w.addAccessoryWidgetBackground = true;
+    const a = w.addText("🍼"); a.font = Font.systemFont(12); a.centerAlignText();
+    if (s.feedAt) { const d = w.addDate(realDate(s.feedAt)); d.applyTimerStyle(); d.font = Font.boldSystemFont(12); d.centerAlignText(); d.minimumScaleFactor = 0.5; d.lineLimit = 1; }
+    if (s.nextSide) { const b = w.addText(s.nextSide); b.font = Font.systemFont(10); b.centerAlignText(); }
+    return w;
+  }
+  if (fam === "accessoryRectangular") {
+    // two big lines; the vitamin D reminder replaces the sleep line's extra text only when it's overdue
+    const st = w.addStack(); st.layoutVertically(); st.spacing = 0;
+    const big = 19, small = 15;
+    if (s.feedAt) addLine(st, [{ t: "🍼 ", size: small }, { date: s.feedAt, style: "timer", bold: true, size: big }, { t: s.nextSide ? " " + s.nextSide : "", size: small }], big);
+    else addLine(st, [{ t: "🍼 no feeds yet" }], small);
+    if (s.state) {
+      const extra = s.vitOn && !s.vitGiven && s.vitLate ? " 💊!" : (s.nextSleep ? (s.isBedtime ? " bed " : " nap ") + hmT(s.nextSleep) : "");
+      addLine(st, [{ t: sleepWord, size: small }, { date: s.since, style: "timer", bold: true, size: big }, { t: extra, size: small }], big);
+    }
+    return w;
+  }
+  // home screen (small / medium / large)
+  if (fam === "large" || fam === "extraLarge") return homeLarge(w, s, res, napTxt);
+  if (fam === "medium") return homeWithButtons(w, s, res, napTxt);
+  // small widget: next side as a big badge, and the whole widget turns night-purple while he sleeps
+  const asleep = s.state === "Asleep", sm = fam === "small";
+  // same colours as the app (light and dark): card, ink, feed coral, sleep purple
+  const C = (l, d) => Color.dynamic(new Color(l), new Color(d));
+  w.backgroundColor = asleep ? C("#E9E8FB", "#25264A") : C("#FFFFFF", "#181C2E");
+  const ink = C("#1E2433", "#ECEDF3"), muted = C("#7A7F8C", "#8C91A6");
+  const feedC = C("#E07A5F", "#F0907A"), sleepC = C("#5B5BD6", "#9C9CFF");
+  w.setPadding(12, 14, 12, 12);
+  const r1 = w.addStack(); r1.layoutHorizontally(); r1.centerAlignContent();
+  const c1 = r1.addStack(); c1.layoutVertically();
+  const h1 = c1.addText("SINCE FEED"); h1.font = Font.boldSystemFont(sm ? 10 : 12); h1.textColor = feedC;
+  if (s.feedAt) { const d = c1.addDate(realDate(s.feedAt)); d.applyTimerStyle(); d.font = Font.boldRoundedSystemFont(sm ? 24 : 34); d.textColor = ink; d.lineLimit = 1; d.minimumScaleFactor = 0.6; }
+  else { const t = c1.addText("–"); t.font = Font.boldRoundedSystemFont(24); t.textColor = ink; }
+  r1.addSpacer();
+  if (s.nextSide) { const bd = r1.addStack(); const z = sm ? 36 : 44; bd.size = new Size(z, z); bd.cornerRadius = z / 2; bd.backgroundColor = feedC; bd.centerAlignContent();
+    const t = bd.addText(s.nextSide[0]); t.font = Font.heavyRoundedSystemFont(sm ? 20 : 24); t.textColor = Color.white(); }
+  const f2 = w.addText((s.nextSide ? "next " + s.nextSide : "") + (s.nextFeed ? " ≈ " + hmT(s.nextFeed) : "")); f2.font = Font.semiboldSystemFont(sm ? 12 : 14); f2.textColor = muted; f2.lineLimit = 1; f2.minimumScaleFactor = 0.7;
+  w.addSpacer(sm ? 8 : 10);
+  if (s.state) {
+    const chip = w.addStack(); chip.layoutHorizontally(); chip.centerAlignContent(); chip.cornerRadius = 7; chip.setPadding(2, 7, 2, 7);
+    chip.backgroundColor = asleep ? sleepC : C("#FCEFD9", "#35291A");
+    const ct = chip.addText(asleep ? "😴 ASLEEP" : "☀️ AWAKE"); ct.font = Font.heavySystemFont(sm ? 11 : 12); ct.textColor = asleep ? Color.white() : C("#D9822B", "#F0A54E");
+    const d = w.addDate(realDate(s.since)); d.applyTimerStyle(); d.font = Font.boldRoundedSystemFont(sm ? 24 : 34); d.textColor = ink; d.lineLimit = 1; d.minimumScaleFactor = 0.6;
+  }
+  if (napTxt && !asleep) { const t = w.addText(napTxt.replace(" · ", "")); t.font = Font.systemFont(sm ? 11 : 14); t.textColor = muted; t.lineLimit = 1; }
+  if (s.vitOn && !s.vitGiven && s.vitLate) { w.addSpacer(4); const v = w.addText("💊 D-vitamin"); v.font = Font.boldSystemFont(11); v.textColor = C("#D9822B", "#F0A54E"); }
+  if (!res.fresh) { w.addSpacer(2); const o = w.addText("offline"); o.font = Font.systemFont(9); o.textColor = muted; }
+  return w;
+}
+
+// medium / large widget: the numbers on the left, tap areas on the right (each one logs straight away)
+function runURL(log) { return "scriptable:///run/" + encodeURIComponent(Script.name()) + (log ? "?log=" + encodeURIComponent(log) : ""); }
+function homeWithButtons(w, s, res, napTxt) {
+  const ink = Color.dynamic(new Color("#1E2433"), new Color("#ECEDF3"));
+  const muted = Color.dynamic(new Color("#7A7F8C"), new Color("#8C91A6"));
+  const feedC = Color.dynamic(new Color("#E07A5F"), new Color("#F0907A"));
+  const sleepC = Color.dynamic(new Color("#5B5BD6"), new Color("#9C9CFF"));
+  const btnBg = Color.dynamic(new Color("#FFFFFF"), new Color("#1C2136"));
+  w.backgroundColor = Color.dynamic(new Color("#F6F3EE"), new Color("#0F1220"));
+  w.setPadding(12, 12, 12, 12);
+  const row = w.addStack(); row.layoutHorizontally(); row.spacing = 10;
+  // left: numbers
+  const L = row.addStack(); L.layoutVertically(); L.url = openURL();
+  const h1 = L.addText("SINCE FEED"); h1.font = Font.boldSystemFont(10); h1.textColor = feedC;
+  if (s.feedAt) { const d = L.addDate(realDate(s.feedAt)); d.applyTimerStyle(); d.font = Font.boldRoundedSystemFont(26); d.textColor = ink; d.lineLimit = 1; d.minimumScaleFactor = 0.6; }
+  const f2 = L.addText((s.nextSide ? "next: " + s.nextSide : "") + (s.nextFeed ? " · ≈ " + hmT(s.nextFeed) : "")); f2.font = Font.systemFont(11); f2.textColor = muted; f2.lineLimit = 1; f2.minimumScaleFactor = 0.7;
+  L.addSpacer(6);
+  const h2 = L.addText(s.state === "Asleep" ? "ASLEEP FOR" : s.state === "Awake" ? "AWAKE FOR" : "SLEEP"); h2.font = Font.boldSystemFont(10); h2.textColor = sleepC;
+  if (s.state) { const d = L.addDate(realDate(s.since)); d.applyTimerStyle(); d.font = Font.boldRoundedSystemFont(26); d.textColor = ink; d.lineLimit = 1; d.minimumScaleFactor = 0.6; }
+  if (napTxt) { const t = L.addText(napTxt.replace(" · ", "")); t.font = Font.systemFont(11); t.textColor = muted; t.lineLimit = 1; }
+  if (s.vitOn && !s.vitGiven && s.vitLate) { const v = L.addText("💊 D-vitamin"); v.font = Font.boldSystemFont(11); v.textColor = new Color("#D9822B"); }
+  row.addSpacer();
+  // right: tap areas
+  const R = row.addStack(); R.layoutVertically(); R.spacing = 6; R.size = new Size(150, 0);
+  function btn(parent, label, log, color, h, strong, size) {
+    const b = parent.addStack(); b.layoutHorizontally(); b.centerAlignContent(); b.setPadding(0, 6, 0, 6);
+    b.size = new Size(0, h); b.cornerRadius = 12; b.backgroundColor = strong ? color : btnBg; b.url = runURL(log);
+    b.addSpacer(); const t = b.addText(label); t.font = Font.boldSystemFont(size || 15); t.textColor = strong ? Color.white() : color; t.lineLimit = 1; t.minimumScaleFactor = 0.6; b.addSpacer();
+    return b;
+  }
+  const feeds = R.addStack(); feeds.layoutHorizontally(); feeds.spacing = 6;
+  for (const k of ["Left", "Right"]) { const b = btn(feeds, k[0], k, feedC, 44, s.nextSide === k, 24); b.size = new Size(72, 44); }
+  const asleep = s.state === "Asleep";
+  btn(R, asleep ? "☀️ Woke up" : "😴 Fell asleep", asleep ? "Awake" : "Asleep", sleepC, 44, false).size = new Size(150, 44);
+  if (s.vitOn && !s.vitGiven) btn(R, "💊 D-vitamin", "Vitamin D", new Color("#D9822B"), 30, false).size = new Size(150, 30);
+  if (!res.fresh) { const o = L.addText("offline"); o.font = Font.systemFont(9); o.textColor = muted; }
+  return w;
+}
+
+// large widget: two timers side by side, big buttons underneath
+function homeLarge(w, s, res, napTxt) {
+  const ink = Color.dynamic(new Color("#1E2433"), new Color("#ECEDF3"));
+  const muted = Color.dynamic(new Color("#7A7F8C"), new Color("#8C91A6"));
+  const feedC = Color.dynamic(new Color("#E07A5F"), new Color("#F0907A"));
+  const sleepC = Color.dynamic(new Color("#5B5BD6"), new Color("#9C9CFF"));
+  const btnBg = Color.dynamic(new Color("#FFFFFF"), new Color("#1C2136"));
+  w.backgroundColor = Color.dynamic(new Color("#F6F3EE"), new Color("#0F1220"));
+  w.setPadding(14, 14, 14, 14);
+  // timers
+  const top = w.addStack(); top.layoutHorizontally(); top.url = openURL();
+  function block(parent, title, color, at, sub) {
+    const b = parent.addStack(); b.layoutVertically();
+    const h = b.addText(title); h.font = Font.boldSystemFont(11); h.textColor = color;
+    if (at) { const d = b.addDate(realDate(at)); d.applyTimerStyle(); d.font = Font.boldRoundedSystemFont(30); d.textColor = ink; d.lineLimit = 1; d.minimumScaleFactor = 0.6; }
+    else { const t = b.addText("–"); t.font = Font.boldRoundedSystemFont(30); t.textColor = ink; }
+    const t2 = b.addText(sub || " "); t2.font = Font.systemFont(12); t2.textColor = muted; t2.lineLimit = 1; t2.minimumScaleFactor = 0.7;
+    return b;
+  }
+  block(top, "SINCE FEED", feedC, s.feedAt, (s.nextSide ? "next: " + s.nextSide : "") + (s.nextFeed ? " · ≈ " + hmT(s.nextFeed) : ""));
+  top.addSpacer();
+  block(top, s.state === "Asleep" ? "ASLEEP FOR" : s.state === "Awake" ? "AWAKE FOR" : "SLEEP", sleepC, s.state ? s.since : null, napTxt.replace(" · ", ""));
+  w.addSpacer(12);
+  function btn(parent, label, log, color, h, strong, size) {
+    const b = parent.addStack(); b.layoutHorizontally(); b.centerAlignContent();
+    b.size = new Size(0, h); b.cornerRadius = 16; b.backgroundColor = strong ? color : btnBg; b.url = runURL(log);
+    b.addSpacer(); const t = b.addText(label); t.font = Font.boldSystemFont(size || 20); t.textColor = strong ? Color.white() : color; t.lineLimit = 1; t.minimumScaleFactor = 0.6; b.addSpacer();
+    return b;
+  }
+  const feeds = w.addStack(); feeds.layoutHorizontally(); feeds.spacing = 8;
+  for (const k of ["Left", "Right"]) btn(feeds, (s.nextSide === k ? "★ " : "") + k, k, feedC, 64, s.nextSide === k, 20);
+  w.addSpacer(8);
+  const asleep = s.state === "Asleep";
+  const sl = w.addStack(); sl.layoutHorizontally();
+  btn(sl, asleep ? "☀️  He woke up" : "😴  He fell asleep", asleep ? "Awake" : "Asleep", sleepC, 64, true, 20);
+  w.addSpacer(8);
+  const last = w.addStack(); last.layoutHorizontally(); last.spacing = 8;
+  if (s.vitOn && !s.vitGiven) btn(last, "💊 D-vitamin", "Vitamin D", new Color("#D9822B"), 44, false, 16);
+  else if (s.vitOn) { const v = last.addStack(); v.layoutHorizontally(); v.centerAlignContent(); v.size = new Size(0, 44); v.addSpacer(); const t = v.addText("💊 Given ✓"); t.font = Font.boldSystemFont(15); t.textColor = new Color("#3A9D6B"); v.addSpacer(); }
+  btn(last, "More…", "", muted, 44, false, 16);
+  if (!res.fresh) { w.addSpacer(4); const o = w.addText("offline – last update"); o.font = Font.systemFont(10); o.textColor = muted; }
+  return w;
+}
+
+// ------------------------------------------------------------------
+// Quick screen: opens when you tap the widget (or press ▶ in Scriptable)
+// ------------------------------------------------------------------
+function durTxt(ms) { if (ms < 0) ms = 0; const m = Math.floor(ms / 60000), h = Math.floor(m / 60); return h ? h + " h " + pad(m % 60) + " min" : m + " min"; }
+const sideName = { Left: "Left", Right: "Right", Both: "Both" };
+const kindName = { Left: "Feed · Left", Right: "Feed · Right", Both: "Feed · Both", Asleep: "Asleep", Awake: "Awake", "Vitamin D": "Vitamin D" };
+
+async function quickScreen() {
+  if (args && args.queryParameters && args.queryParameters.open === "app") { await Safari.openInApp(NEW_APP, true); return; }
+  const table = new UITable();
+  table.showSeparators = true;
+  let status = "", busyNow = false;
+
+  function load(d) { DATA = d; skew = parseLocal(d.now) - Date.now(); M = build(d); }
+  async function send(body, label) {
+    if (busyNow) return; busyNow = true; status = "Saving…"; draw();
+    try {
+      const d = await postJSON(body);
+      if (d && d.rows) { load(d); status = "✓ " + label + " · " + hm(now()); }
+      else status = "⚠️ " + ((d && d.error) || "Not saved");
+    } catch (e) { status = "⚠️ No connection – not saved"; }
+    busyNow = false; draw();
+  }
+  function textRow(title, sub, opts) {
+    const r = new UITableRow(); r.height = (opts && opts.h) || 64;
+    const c = r.addText(title, sub || null);
+    c.titleFont = (opts && opts.font) || Font.boldRoundedSystemFont(22);
+    c.subtitleFont = Font.systemFont(14); c.subtitleColor = Color.gray();
+    if (opts && opts.color) c.titleColor = opts.color;
+    table.addRow(r); return r;
+  }
+  function buttonRow(buttons, h) {
+    const r = new UITableRow(); r.height = h || 64; r.cellSpacing = 8;
+    for (const b of buttons) {
+      const c = r.addButton(b.t); c.centerAligned(); c.widthWeight = 1;
+      c.titleFont = Font.boldSystemFont(b.size || 20);
+      if (b.color) c.titleColor = b.color;
+      c.onTap = b.fn;
+    }
+    table.addRow(r); return r;
+  }
+  function confirmUndo() {
+    const le = M.lastEntry; if (!le) return;
+    const a = new Alert(); a.title = "Undo last entry?";
+    a.message = (le.type === "Feed" ? "Feed · " + (le.side || "") : le.type) + " at " + hm(le.t);
+    a.addDestructiveAction("Undo"); a.addCancelAction("Cancel");
+    a.presentAlert().then(i => { if (i === 0) {
+      if (!le.row) { status = "⚠️ Can't undo that one here – use the app"; draw(); return; }
+      send({ undo: { row: le.row, iso: le.iso } }, "Undone"); } });
+  }
+  function draw() {
+    table.removeAllRows();
+    const s = summary(), n = now(), feedC = new Color("#E07A5F"), sleepC = new Color("#7B7BEA");
+    // feed
+    textRow(s.feedAt ? "🍼 " + durTxt(n - s.feedAt) + " since feed" : "🍼 No feeds yet",
+      s.feedAt ? "Last at " + hm(s.feedStart) + (s.side ? " · " + s.side : "") + (s.nextFeed ? " · next ≈ " + hm(s.nextFeed) : "") : "");
+    buttonRow(["Left", "Right"].map(k => ({ t: (s.nextSide === k ? "★ " : "") + k, color: feedC, fn: () => {
+      const le = M.lastEntry;
+      if (le && le.type === "Feed" && le.side === k && now() - le.t < 90000) { status = "Already logged " + k + " at " + hm(le.t); draw(); return; }
+      send({ log: k }, kindName[k]); } })), 70);
+    // sleep
+    let sleepTitle = "😴 Sleep", sleepSub = "";
+    if (s.state === "Asleep") { sleepTitle = "😴 Asleep " + durTxt(n - s.since); sleepSub = "Fell asleep at " + hm(s.since); }
+    else if (s.state === "Awake") { sleepTitle = "☀️ Awake " + durTxt(n - s.since);
+      sleepSub = s.nextSleep ? (s.isBedtime ? "Bedtime ≈ " : "Next sleep ≈ ") + hm(s.nextSleep) + " · wind down " + hm(s.nextSleep - (M.S.windDown || 15) * 60000) : "Woke at " + hm(s.since); }
+    textRow(sleepTitle, sleepSub);
+    const asleep = s.state === "Asleep";
+    buttonRow([{ t: asleep ? "☀️ He woke up" : "😴 He fell asleep", color: sleepC, size: 21, fn: () => send({ log: asleep ? "Awake" : "Asleep" }, asleep ? "Awake" : "Asleep") }], 70);
+    // vitamin D
+    if (s.vitOn) {
+      if (s.vitGiven) textRow("💊 Vitamin D given ✓", null, { h: 50, font: Font.boldSystemFont(17), color: new Color("#3A9D6B") });
+      else buttonRow([{ t: "💊 Vitamin D given", size: 18, color: s.vitLate ? new Color("#D9822B") : null, fn: () => send({ log: "Vitamin D" }, "Vitamin D") }], 56);
+    }
+    // status, undo, full app
+    if (status) textRow(status, null, { h: 44, font: Font.systemFont(15) });
+    const le = M.lastEntry;
+    buttonRow([
+      { t: "↩︎ Undo" + (le ? " (" + (le.type === "Feed" ? (le.side || "Feed") : le.type) + " " + hm(le.t) + ")" : ""), size: 15, color: new Color("#C8423B"), fn: confirmUndo },
+      { t: "Open full app", size: 15, fn: () => { Safari.openInApp(NEW_APP, true); } }
+    ], 52);
+    table.reload();
+  }
+  const res = await loadData();
+  if (res.error) { const a = new Alert(); a.title = "Baby log"; a.message = res.error; a.addAction("OK"); await a.present(); return; }
+  load(res.d); if (!res.fresh) status = "⚠️ Offline – showing the last saved data";
+  draw();
+  const want = (args && args.queryParameters && args.queryParameters.log) || "";
+  if (["Left", "Right", "Both", "Asleep", "Awake", "Vitamin D"].indexOf(want) >= 0) {
+    const le = M.lastEntry, n0 = now();
+    const dup = le && (want === "Vitamin D" ? M.vits.some(v => v.t >= startOfDay(n0)) :
+      (["Asleep", "Awake"].indexOf(want) >= 0 ? M.state === want : (le.type === "Feed" && le.side === want && n0 - le.t < 90000)));
+    if (dup) { status = want === "Vitamin D" ? "Vitamin D was already given today" : "Already logged – nothing changed"; draw(); }
+    else send({ log: want }, kindName[want]);
+  }
+  await table.present(false);
+}
+
+// Run from the Shortcuts app ("Run Script" with a text such as Next, Left, Right, Sleep, Asleep, Awake, Vitamin D):
+// logs in the background and hands a short result back to the shortcut, e.g. "✓ Left 09:12"
+async function fromShortcut(p) {
+  let want = String(p || "").trim(); const lw = want.toLowerCase();
+  const res = await loadData();
+  if (res.error || !res.fresh) { Script.setShortcutOutput("⚠️ " + (res.error || "No connection – not saved")); return; }
+  DATA = res.d; skew = parseLocal(res.d.now) - Date.now(); M = build(res.d);
+  const lf = M.feeds[M.feeds.length - 1];
+  if (lw === "next" || lw === "feed") want = lf && lf.first === "Left" ? "Right" : "Left";
+  else if (lw === "sleep") want = M.state === "Asleep" ? "Awake" : "Asleep";
+  else want = { left: "Left", right: "Right", asleep: "Asleep", awake: "Awake", "vitamin d": "Vitamin D", "d-vitamin": "Vitamin D" }[lw] || want;
+  if (["Left", "Right", "Asleep", "Awake", "Vitamin D"].indexOf(want) < 0) { Script.setShortcutOutput("⚠️ Unknown: " + want); return; }
+  const le = M.lastEntry, n0 = now();
+  if (le && le.type === "Feed" && le.side === want && n0 - le.t < 90000) { Script.setShortcutOutput("Already logged " + want + " " + hm(le.t)); return; }
+  if (want === "Vitamin D" && M.vits.some(v => v.t >= startOfDay(n0))) { Script.setShortcutOutput("💊 Already given today"); return; }
+  try {
+    const d = await postJSON({ log: want });
+    Script.setShortcutOutput(d && d.rows ? "✓ " + (want === "Asleep" ? "😴 Asleep" : want === "Awake" ? "☀️ Awake" : want === "Vitamin D" ? "💊 Vitamin D" : want) + " " + hm(n0) : "⚠️ " + ((d && d.error) || "Not saved"));
+  } catch (e) { Script.setShortcutOutput("⚠️ No connection – not saved"); }
+}
+
+if (config.runsInWidget) {
+  const widget = await build_widget();
+  Script.setWidget(widget);
+} else if (args && args.shortcutParameter != null && String(args.shortcutParameter).trim() !== "") {
+  await fromShortcut(args.shortcutParameter);
+} else {
+  await quickScreen();
+}
+Script.complete();
+
+</script>
+
+<script>
+/* ===== globals, utilities, model (same as the old app) ===== */
+var DATA = null, M = null, skew = 0, busy = false, undoArmed = 0, NAPN = null;
+var NAP_TOD=0, NAP_PLACE=0, SHIFT_KD=3, SHIFT_KM=2, SHIFT_MIN=10, SHIFT_PCT=0.10, NSHIFT_K=0;
+var RECENT_W = 0.4; // how much the last 3 days count compared with the whole week
+var DAY = 864e5, MIN = 6e4, HOUR = 36e5;
+
+/* ---------- utilities ---------- */
+function $(id){return document.getElementById(id)}
+function now(){return Date.now()+skew}
+function parseLocal(s){var p=s.split(/[-T:]/).map(Number);return new Date(p[0],p[1]-1,p[2],p[3],p[4],p[5]||0).getTime()}
+function hm(t){var d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())}
+function pad(n){return (n<10?'0':'')+n}
+function minsOfDay(t){var d=new Date(t);return d.getHours()*60+d.getMinutes()}
+function toMin(s){var p=s.split(':');return +p[0]*60+ +p[1]}
+function startOfDay(t){var d=new Date(t);d.setHours(0,0,0,0);return d.getTime()}
+function dur(ms,short){
+  if(ms<0)ms=0;var m=Math.floor(ms/MIN),h=Math.floor(m/60);m=m%60;
+  if(short)return h?h+'h '+pad(m)+'m':m+'m';
+  return h?h+' h '+pad(m)+' min':m+' min';
+}
+function bigDur(ms){
+  if(ms<0)ms=0;var m=Math.floor(ms/MIN),h=Math.floor(m/60);m=m%60;
+  return h?h+'<small>h</small> '+pad(m)+'<small>m</small>':m+'<small>m</small>';
+}
+function dayName(t){
+  var d0=startOfDay(now()),d=startOfDay(t);
+  if(d===d0)return 'Today'; if(d===d0-DAY)return 'Yesterday';
+  return new Date(t).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
+}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+
+/* ---------- model: same rules as the sheet ---------- */
+function classify(t){t=t.toLowerCase();
+  if(/undo|fortryd/.test(t))return 'Undo';
+  if(/asleep|sover|sleep/.test(t))return 'Asleep';
+  if(/awake|vågen|wake/.test(t))return 'Awake';
+  if(/diaper|nappy|\bble\b/.test(t))return 'Diaper';
+  if(/vitamin/.test(t))return 'Vitamin';
+  return 'Feed';}
+function sideOf(t){t=t.toLowerCase();
+  if(/bouth|both|begge/.test(t))return 'Both';
+  if(/right|højre/.test(t))return 'Right';
+  if(/left|venstre/.test(t))return 'Left';
+  return '';}
+
+function build(data){
+  var S=data.settings, ev=data.rows.map(function(r){return{t:parseLocal(r[0]),iso:r[0],row:r[2],type:classify(r[1]),side:sideOf(r[1]),place:r[3]||''}});
+  if(!S.places||!S.places.length) S.places=['Pram','Bed','Mattress'];
+  for(var i=0;i<ev.length;i++){ if(ev[i+1]&&ev[i+1].type==='Undo') ev[i].cancel=true; } // sheet order, like the sheet does
+  ev.sort(function(a,b){return a.t-b.t||(a.row||0)-(b.row||0)});
+  var valid=ev.filter(function(e){return !e.cancel&&e.type!=='Undo'});
+  var ns=toMin(S.nightStart), ne=toMin(S.nightEnd);
+  function isNight(t){var m=minsOfDay(t);return ns>ne?(m>=ns||m<ne):(m>=ns&&m<ne)}
+
+  // feeds
+  var feeds=[], last=null;
+  valid.forEach(function(e){ if(e.type!=='Feed')return;
+    if(!last||e.t-last.end>=S.groupMin*MIN){ last={start:e.t,end:e.t,presses:0,sides:{},first:e.side,ev:[]}; feeds.push(last); }
+    last.end=e.t; last.presses++; last.ev.push(e); if(e.side)last.sides[e.side]=1; });
+  feeds.forEach(function(f,i){
+    f.side=(f.sides.Both||(f.sides.Left&&f.sides.Right))?'Both':(f.sides.Left?'Left':(f.sides.Right?'Right':''));
+    f.interval=i?f.start-feeds[i-1].start:null; });
+
+  // sleep: collect, join short wake-ups, then decide which sleeps belong to the night
+  var LONG=4*HOUR, MERGE=15*MIN, state='', since=0, sinceEv=null, sinceMid=[], sleeps=[], wakes=[];
+  valid.forEach(function(e){ if(e.type!=='Asleep'&&e.type!=='Awake')return; if(e.type===state)return;
+    if(e.type==='Awake'&&state==='Asleep') sleeps.push({start:since,end:e.t,dur:e.t-since,a:sinceEv,b:e,mid:[]});
+    if(e.type==='Asleep'&&state==='Awake') wakes.push({start:since,end:e.t,dur:e.t-since});
+    state=e.type; since=e.t; sinceEv=e; });
+  function dropWake(t){ wakes=wakes.filter(function(w){return w.start!==t}); }
+  // woke for a few minutes and went straight back down = one sleep
+  for(var i=sleeps.length-1;i>0;i--){ var A=sleeps[i-1], B=sleeps[i], gap=B.start-A.end;
+    if(gap>=0&&gap<MERGE){ dropWake(A.end); A.mid=A.mid.concat([A.b,B.a],B.mid); A.end=B.end; A.b=B.b; A.dur=A.end-A.start; sleeps.splice(i,1); } }
+  if(state==='Asleep'&&sleeps.length){ var L=sleeps[sleeps.length-1];
+    if(since-L.end<MERGE){ sleeps.pop(); dropWake(L.end); sinceMid=L.mid.concat([L.b,sinceEv]); since=L.start; sinceEv=L.a; } }
+  // bedtime: start of the evening, including a first short sleep before the long one
+  var bedStarts=[];
+  sleeps.forEach(function(x,i){ x.long=x.dur>=LONG; x.place=x.a&&x.a.place||''; });
+  sleeps.forEach(function(x,i){ if(!x.long||minsOfDay(x.start)<12*60)return; var j=i;
+    // a "false start": put down for the night, woke for a feed, then the long sleep (only the one sleep right before, at least 15 min, from 17:45)
+    if(j>0){ var pv=sleeps[j-1]; if(x.start-pv.end<=75*MIN&&pv.dur>=15*MIN&&minsOfDay(pv.start)>=17*60+45&&x.start-pv.start<=4*HOUR){ pv.bed=true; j--; } }
+    x.bedStart=sleeps[j].start; if(x.start>=now()-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
+  var bAvg=null;
+  if(bedStarts.length){ bAvg=bedStarts.reduce(function(a,b){return a+b},0)/bedStarts.length; if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
+  sleeps.forEach(function(x){ x.kind=(x.long||x.bed||isNight(x.start))?'Night':'Nap'; });
+  function sleepEnding(t){for(var i=0;i<sleeps.length;i++)if(sleeps[i].end===t)return sleeps[i];return null}
+  function sleepStarting(t){for(var i=0;i<sleeps.length;i++)if(sleeps[i].start===t)return sleeps[i];return null}
+  wakes.forEach(function(w){ var a=sleepEnding(w.start), b=sleepStarting(w.end);
+    var an=a&&a.kind==='Night', bn=b?b.kind==='Night':isNight(w.end);
+    w.kind=an?(bn?'Night':'Morning'):(bn?'Bedtime':'Day'); });
+  var lastS=sleeps[sleeps.length-1], lastSleepKind=lastS?lastS.kind:'', lastSleepDur=lastS?lastS.dur:0;
+
+  // prediction
+  var n=now(), ageW=(n-parseLocal(S.birth+'T00:00:00'))/(7*DAY), typical=S.ageTable[0][1];
+  S.ageTable.forEach(function(r){ if(ageW>=r[0]) typical=r[1]; });
+  // his own typical awake time: the middle value of the last 7 days (ignores odd ones out and very short wake-ups)
+  function med(a){ a=a.slice().sort(function(x,y){return x-y}); return a.length?(a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2):0; }
+  // his own typical awake time: the middle value of the last 7 days, leaning towards the last 3 days so it follows him as he grows
+  function own(kind){ var ok=function(w){return w.kind===kind&&w.dur>=30*MIN};
+    var wk=wakes.filter(function(w){return ok(w)&&w.start>=n-7*DAY}).map(function(w){return w.dur/MIN});
+    var rc=wakes.filter(function(w){return ok(w)&&w.start>=n-3*DAY}).map(function(w){return w.dur/MIN});
+    if(!wk.length) return {n:0,avg:0};
+    var v=med(wk); if(RECENT_W>0&&rc.length>=(kind==='Day'?5:2)) v=(1-RECENT_W)*v+RECENT_W*med(rc);
+    // a new rhythm: his last few were all clearly longer (or shorter) than the rest of the week, so go by those
+    var K=kind==='Day'?SHIFT_KD:SHIFT_KM; if(wk.length>=K+3){ var last=wk.slice(-K), bf=med(wk.slice(0,-K)), lm=med(last),
+      up=last.filter(function(x){return x>bf}).length, dn=last.filter(function(x){return x<bf}).length;
+      if((up===K||dn===K)&&Math.abs(lm-bf)>=Math.max(SHIFT_MIN,SHIFT_PCT*bf)) v=lm; }
+    return {n:wk.length, avg:v}; }
+  function blend(base,o){ if(!o.n)return base; var w=Math.min(1,o.n/S.trustN); return (1-w)*base+w*o.avg; }
+  var dayWW=blend(typical,own('Day')), mornWW=blend(typical*S.morningPct,own('Morning'));
+  var bedToday=bAvg!=null?startOfDay(n)+bAvg*MIN:null;
+  var kindNow='', expected=null, nextSleep=null, napEffect=0, napSlope=null, shortNap=lastSleepKind==='Nap'&&lastSleepDur<S.shortNap*MIN;
+  if(state==='Awake'){
+    var mNow=minsOfDay(n);
+    if(lastSleepKind==='Night'){
+      if(isNight(n)) kindNow=mNow>=12*60?'Night':((mNow>=5*60||lastSleepDur>=9*HOUR)?'Morning':'Night');
+      else kindNow='Morning';
+    } else if(lastS&&bedToday&&mNow>=16*60&&lastS.start>=bedToday-45*MIN&&n-lastS.end<90*MIN) kindNow='Evening';
+    else kindNow='Day';
+    if(kindNow==='Morning')expected=mornWW;
+    else if(kindNow==='Day'){ expected=dayWW;
+      // nap length: learned from his own last 2 weeks how much longer (or shorter) he stays up after a longer nap
+      if(lastS&&lastS.kind==='Nap'){ var P=[];
+        wakes.forEach(function(w){ if(w.kind!=='Day'||w.start<n-14*DAY||w.dur<30*MIN)return; var p=sleepEnding(w.start); if(p&&p.kind==='Nap'&&p.dur>=10*MIN)P.push([p.dur/MIN,w.dur/MIN]); });
+        if(P.length>=10){ var mx=0,my=0,sxy=0,sxx=0; P.forEach(function(q){mx+=q[0];my+=q[1]}); mx/=P.length; my/=P.length;
+          P.forEach(function(q){sxy+=(q[0]-mx)*(q[1]-my); sxx+=(q[0]-mx)*(q[0]-mx)});
+          var slope=sxx?Math.max(-0.5,Math.min(1,sxy/sxx)):0, napMid=med(P.map(function(q){return q[0]}));
+          napEffect=Math.max(-30,Math.min(30,slope*(lastS.dur/MIN-napMid))); napSlope=slope; expected+=napEffect; } } }
+    if(expected!=null)nextSleep=since+expected*MIN;
+  }
+  // late afternoon: suggest bedtime instead of one more nap
+  var isBedtime=false;
+  if(state==='Awake'&&kindNow==='Day'&&nextSleep&&bedToday){
+    if(nextSleep>=bedToday-60*MIN){
+      var bedWW=blend(dayWW,own('Bedtime'));
+      nextSleep=Math.min(Math.max(since+bedWW*MIN,bedToday-45*MIN),bedToday+90*MIN); isBedtime=true;
+    }
+  }
+  var vits=valid.filter(function(e){return e.type==='Vitamin'});
+  var lastEntry=null; for(var j=ev.length-1;j>=0;j--){ if(ev[j].type!=='Undo'&&!ev[j].cancel){lastEntry=ev[j];break;} }
+  return {S:S,vits:vits,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
+          nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,isNight:isNight,effNs:ns,
+          curKind:function(t){return state==='Asleep'?((t-since>=LONG||isNight(since))?'Night':'Nap'):''},lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
+}
+/* ===== label (same as the old app) ===== */
+function label(e){return e.type==='Feed'?(e.side||'Feed'):e.type==='Asleep'?'Asleep':e.type==='Awake'?'Awake':e.type}
+/* ===== allSleeps (same as the old app) ===== */
+function allSleeps(n){ var a=M.sleeps.slice(); if(M.state==='Asleep') a.push({a:M.sinceEv,b:null,mid:M.sinceMid,start:M.since,end:n,dur:n-M.since,kind:M.curKind(n)}); return a; }
+/* ===== median, dayStats (same as the old app) ===== */
+function median(a){ if(!a.length)return null; a=a.slice().sort(function(x,y){return x-y}); var m=Math.floor(a.length/2); return a.length%2?a[m]:(a[m-1]+a[m])/2; }
+function dayStats(t){ var e=new Date(t); e.setDate(e.getDate()+1); var b=e.getTime(), r={};
+  var any=M.sleeps.some(function(s){return s.start>=t&&s.start<b})||M.feeds.some(function(f){return f.start>=t&&f.start<b}); if(!any)return null;
+  r.naps=M.sleeps.filter(function(s){return isNap(s)&&s.start>=t&&s.start<b}).length;
+  r.aw=M.wakes.filter(function(w){return w.kind==='Day'&&w.dur>=30*MIN&&w.start>=t&&w.start<b}).map(function(w){return w.dur});
+  r.napLen=M.sleeps.filter(function(s){return isNap(s)&&s.start>=t&&s.start<b}).map(function(s){return s.dur});
+  // the whole night (false start, the long sleep and the night wake-ups after it), so "up" is the morning, not the first night feed
+  var night=nightsList().filter(function(x){return x.start>=t+12*HOUR&&x.start<b&&x.end<=now()})[0];
+  if(night){ r.bed=minsOfDay(night.bed); r.stretch=night.stretch; r.up=minsOfDay(night.end); }
+  r.total=sleepIn(t,b);
+  return r; }
+/* ===== tod helpers (same as the old app) ===== */
+function todMin(t,eve){var m=minsOfDay(t); if(eve&&m<12*60)m+=1440; return m;}
+function fmtTod(m){m=Math.round(m)%1440;return pad(Math.floor(m/60))+':'+pad(m%60)}
+function avg(a){return a.length?a.reduce(function(x,y){return x+y},0)/a.length:0}
+/* ===== insights (same as the old app) ===== */
+var PSEL={};
+function pFullDays(n,k,skip){ var d0=startOfDay(n), out=[]; for(var i=k+(skip||0);i>(skip||0);i--){ var a=new Date(d0); a.setDate(a.getDate()-i); out.push(a.getTime()); } return out; }
+function pRange(days,n){ // summary of a set of full days (each day = 00–24) and the nights that start on those evenings
+  var ds=[]; days.forEach(function(t){ var st=dayStats(t); if(!st)return; var e=dayEnd(t);
+    ds.push({t:t,st:st,feeds:M.feeds.filter(function(f){return f.start>=t&&f.start<e}).length}); });
+  if(!ds.length) return null;
+  var a=days[0], b=dayEnd(days[days.length-1]);
+  var ng=nightsList().filter(function(x){ return x.bed>=a+12*HOUR&&x.bed<b+12*HOUR&&x.end<=n; });
+  var naps=[].concat.apply([],ds.map(function(d){return d.st.napLen})), aw=[].concat.apply([],ds.map(function(d){return d.st.aw}));
+  return { days:ds.length, sleep:avg(ds.map(function(d){return d.st.total})), naps:avg(ds.map(function(d){return d.st.naps})),
+    napLen:naps.length?median(naps):null, aw:aw.length?median(aw):null, feeds:avg(ds.map(function(d){return d.feeds})),
+    nights:ng.length, stretch:ng.length?avg(ng.map(function(x){return x.stretch})):null, best:ng.length?Math.max.apply(0,ng.map(function(x){return x.stretch})):null,
+    nightSlept:ng.length?avg(ng.map(function(x){return x.slept})):null, nightFeeds:ng.length?avg(ng.map(function(x){return x.feeds})):null,
+    bed:ng.length?median(ng.map(function(x){return todMin(x.bed,true)})):null, up:ng.length?median(ng.map(function(x){return minsOfDay(x.end)})):null };
+}
+function pNum(x,d){ return (Math.round(x*Math.pow(10,d||1))/Math.pow(10,d||1)).toString().replace(/\.0$/,''); }
+function pDelta(cur,prev,kind){ // kind: 'dur' (ms), 'n' (count), 'tod' (minutes of day)
+  if(cur==null||prev==null) return '<span class="p-d">no week before to compare</span>';
+  var d=cur-prev, small=kind==='dur'?Math.abs(d)<10*MIN:kind==='tod'?Math.abs(d)<10:Math.abs(d)<0.35;
+  if(small) return '<span class="p-d">same as the week before</span>';
+  var v=kind==='dur'?dur(Math.abs(d),true):kind==='tod'?Math.round(Math.abs(d))+' min '+(d>0?'later':'earlier'):pNum(Math.abs(d));
+  return '<span class="p-d">'+(kind==='tod'?v:(d>0?'↑ ':'↓ ')+v)+' vs the week before</span>';
+}
+// a small column chart: one bar per day/night, the average as a thin line, values on tap
+function pBars(id,items,fmt,color,unit){
+  var vals=items.map(function(x){return x.v}).filter(function(v){return v!=null});
+  if(vals.length<2) return '<div class="empty">Needs a few more days of logging.</div>';
+  var mx=Math.max.apply(0,vals)*1.12, mean=avg(vals), H=96;
+  var bars=items.map(function(x,i){ var h=x.v==null?0:Math.max(3,x.v/mx*H);
+    return '<button class="p-b'+(x.cur?' cur':'')+'" onclick="toast(\''+x.lab.replace(/'/g,'')+': '+(x.v==null?'not logged':fmt(x.v))+'\',2200)" aria-label="'+x.lab+'">'+
+      '<i style="height:'+h+'px;background:'+color+'"></i><span>'+x.short+'</span></button>'; }).join('');
+  return '<div class="p-chart" id="'+id+'"><div class="p-avg" style="bottom:'+(22+mean/mx*H)+'px"></div>'+bars+'</div>'+
+    '<div class="p-key"><span><i style="background:'+color+'"></i>Last 7</span><span><i style="background:'+color+';opacity:.38"></i>Week before</span><span><i class="ln"></i>Average '+fmt(mean)+'</span></div>';
+}
+function renderPatterns2(n){
+  var d0=startOfDay(n), wd=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  var cur=pRange(pFullDays(n,7),n), prev=pRange(pFullDays(n,7,7),n);
+  if(!cur){ $('pSum').innerHTML='<div class="empty">Patterns appear here after a couple of full days of logging.</div>'; ['pDay','pNight','pFeed','pWeeks','pHelp'].forEach(function(id){$(id).hidden=true}); return; }
+  ['pDay','pNight','pFeed','pWeeks','pHelp'].forEach(function(id){$(id).hidden=false});
+  var P=prev||{};
+  // ---- 1. the last 7 days in four numbers
+  function tile(lab,big,sub,delta){ return '<div class="p-t"><div class="p-l">'+lab+'</div><div class="p-v">'+big+'</div><div class="p-s">'+sub+'</div>'+delta+'</div>'; }
+  $('pSum').innerHTML='<div class="p-h"><b>Last 7 days</b><span>'+cur.days+' full days · compared with the 7 before</span></div><div class="p-tiles">'+
+    tile('Sleep',bigDur(cur.sleep),'a day, naps and night',pDelta(cur.sleep,P.sleep,'dur'))+
+    tile('Longest stretch',cur.stretch!=null?bigDur(cur.stretch):'–','at night without a feed'+(cur.best?' · best '+dur(cur.best,true):''),pDelta(cur.stretch,P.stretch,'dur'))+
+    tile('Naps',pNum(cur.naps)+'<small> a day</small>',(cur.napLen?dur(cur.napLen,true)+' typical length':''),pDelta(cur.naps,P.naps,'n'))+
+    tile('Feeds',pNum(cur.feeds)+'<small> a day</small>',(cur.nightFeeds!=null?pNum(cur.nightFeeds)+' during the night':''),pDelta(cur.feeds,P.feeds,'n'))+'</div>';
+
+  // ---- 2. his day right now: a typical day with the most common number of naps
+  var napDays={}; pFullDays(n,7).forEach(function(t){ var e=dayEnd(t), ns=M.sleeps.filter(function(s){return isNap(s)&&s.start>=t&&s.start<e}); if(ns.length) napDays[t]=ns; });
+  var dk=Object.keys(napDays), hd='<div class="p-h"><b>His day right now</b><span>a typical day, last 7 days</span></div>';
+  if(dk.length){
+    var byC={}; dk.forEach(function(k){ (byC[napDays[k].length]=byC[napDays[k].length]||[]).push(k); });
+    var counts=Object.keys(byC).map(Number).sort(function(a,b){return byC[b].length-byC[a].length||b-a});
+    var pick=(PSEL.naps&&byC[PSEL.naps])?PSEL.naps:counts[0], rowsN=[];
+    byC[pick].forEach(function(k){ napDays[k].sort(function(a,b){return a.start-b.start}).forEach(function(s,i){
+      var w=M.wakes.filter(function(x){return x.end===s.start})[0]; (rowsN[i]=rowsN[i]||[]).push({st:minsOfDay(s.start),d:s.dur,aw:w?w.dur:null}); }); });
+    var bedAw=M.wakes.filter(function(w){return w.kind==='Bedtime'&&w.end>=d0-7*DAY&&w.dur>=30*MIN}).map(function(w){return w.dur});
+    var li='';
+    if(cur.up!=null) li+='<div class="p-r"><b>'+fmtTod(cur.up)+'</b><div><span>Up for the day</span><small>usual time, last '+cur.nights+' mornings</small></div></div>';
+    rowsN.forEach(function(r,i){ var aws=r.filter(function(x){return x.aw}).map(function(x){return x.aw});
+      li+='<div class="p-r nap"><b>'+fmtTod(median(r.map(function(x){return x.st})))+'</b><div><span>Nap '+(i+1)+' · '+dur(median(r.map(function(x){return x.d})),true)+'</span><small>'+(aws.length?'after '+dur(median(aws),true)+' awake':'')+'</small></div></div>'; });
+    if(cur.bed!=null) li+='<div class="p-r bed"><b>'+fmtTod(cur.bed)+'</b><div><span>Bedtime</span><small>'+(bedAw.length?'after '+dur(median(bedAw),true)+' awake':'')+'</small></div></div>';
+    var segN=counts.length>1?'<div class="seg sm segn" style="margin:2px 0 10px">'+counts.slice().sort(function(a,b){return a-b}).map(function(c){
+      return '<button class="'+(c===pick?'on':'')+'" onclick="PSEL.naps='+c+';render()">'+c+' naps<span style="display:block;font-size:11.5px;font-weight:500;color:var(--muted)">'+byC[c].length+' day'+(byC[c].length>1?'s':'')+'</span></button>'; }).join('')+'</div>':'';
+    hd+=segN+'<div class="p-list">'+li+'</div>'+(cur.aw?'<div class="p-foot">Awake time between sleeps: usually <b>'+dur(cur.aw,true)+'</b>'+(P.aw?' (week before '+dur(P.aw,true)+')':'')+'.</div>':'');
+  } else hd+='<div class="empty">No naps logged in the last 7 days.</div>';
+  $('pDay').innerHTML=hd;
+
+  // ---- 3. nights: longest stretch per night, 14 nights
+  var nl=nightsList().filter(function(x){return x.end<=n}), items=[];
+  pFullDays(n,14).forEach(function(t){ var x=nl.filter(function(y){return y.bed>=t+12*HOUR&&y.bed<dayEnd(t)+12*HOUR})[0], dd=new Date(t);
+    items.push({v:x?x.stretch/HOUR:null,lab:'Night to '+wd[(dd.getDay()+1)%7]+' '+new Date(dayEnd(t)).getDate()+'/'+(new Date(dayEnd(t)).getMonth()+1),short:wd[(dd.getDay()+1)%7].charAt(0),cur:t>=d0-7*DAY}); });
+  $('pNight').innerHTML='<div class="p-h"><b>Nights</b><span>longest stretch without a feed</span></div>'+
+    pBars('pnb',items,function(v){return dur(v*HOUR,true)},'var(--sleep)')+
+    '<div class="p-mini">'+
+      '<div><span>Bedtime</span><b>'+(cur.bed!=null?'~'+fmtTod(cur.bed):'–')+'</b></div>'+
+      '<div><span>Up</span><b>'+(cur.up!=null?'~'+fmtTod(cur.up):'–')+'</b></div>'+
+      '<div><span>Asleep</span><b>'+(cur.nightSlept!=null?dur(cur.nightSlept,true):'–')+'</b></div>'+
+      '<div><span>Night feeds</span><b>'+(cur.nightFeeds!=null?pNum(cur.nightFeeds):'–')+'</b></div></div>'+
+    '<div class="p-foot">Bedtime to morning, averages of the last '+cur.nights+' nights. Tap a bar for that night.</div>';
+
+  // ---- 4. feeding: feeds per day, gaps, sides
+  var fi=[]; pFullDays(n,14).forEach(function(t){ var dd=new Date(t); fi.push({v:M.feeds.filter(function(f){return f.start>=t&&f.start<dayEnd(t)}).length,lab:wd[dd.getDay()]+' '+dd.getDate()+'/'+(dd.getMonth()+1),short:wd[dd.getDay()].charAt(0),cur:t>=d0-7*DAY}); });
+  var f7=M.feeds.filter(function(f){return f.start>=d0-7*DAY&&f.start<d0}), gapD=[], gapN=[], sides={Left:0,Right:0};
+  f7.forEach(function(f){ if(f.side==='Left'||f.side==='Right') sides[f.first||f.side]=(sides[f.first||f.side]||0)+1; if(f.interval){ var m=minsOfDay(f.start), ns=M.effNs, ne=toMin(M.S.nightEnd), atNight=ns>ne?(m>=ns||m<ne):(m>=ns&&m<ne); (atNight?gapN:gapD).push(f.interval); } });
+  var sl=sides.Left+sides.Right;
+  $('pFeed').innerHTML='<div class="p-h"><b>Feeding</b><span>feeds per day</span></div>'+pBars('pfb',fi,function(v){return pNum(v)+' feeds'},'var(--feed)')+
+    '<div class="p-mini">'+
+      '<div><span>Day gap</span><b>'+(gapD.length?dur(median(gapD),true):'–')+'</b></div>'+
+      '<div><span>Night gap</span><b>'+(gapN.length?dur(median(gapN),true):'–')+'</b></div>'+
+      '<div><span>Left first</span><b>'+(sl?Math.round(sides.Left/sl*100)+'%':'–')+'</b></div>'+
+      '<div><span>Right first</span><b>'+(sl?Math.round(sides.Right/sl*100)+'%':'–')+'</b></div></div>'+
+    '<div class="p-foot">Gap = from the start of one feed to the start of the next (typical), last 7 days. Tap a bar for that day.</div>';
+
+  // ---- 5. week by week (good for the health nurse)
+  var W=[]; for(var w=0;w<3;w++){ var r=pRange(pFullDays(n,7,w*7),n); if(r&&r.days>=3){ var ds=pFullDays(n,7,w*7), a1=new Date(ds[0]), b1=new Date(ds[6]);
+    var mo=function(d){return d.toLocaleDateString('en-GB',{month:'short'})};
+    r.lab=a1.getDate()+'–'+b1.getDate()+'<br><small>'+(a1.getMonth()===b1.getMonth()?mo(b1):mo(a1)+'–'+mo(b1))+'</small>'; W.push(r);} }
+  W.reverse();
+  if(W.length>=2){
+    var rowsW=[['Sleep a day',function(r){return dur(r.sleep,true)}],['Naps a day',function(r){return pNum(r.naps)}],['Nap length',function(r){return r.napLen?dur(r.napLen,true):'–'}],
+      ['Awake between',function(r){return r.aw?dur(r.aw,true):'–'}],['Night asleep',function(r){return r.nightSlept!=null?dur(r.nightSlept,true):'–'}],
+      ['Longest stretch',function(r){return r.stretch!=null?dur(r.stretch,true):'–'}],['Feeds a day',function(r){return pNum(r.feeds)}],
+      ['Night feeds',function(r){return r.nightFeeds!=null?pNum(r.nightFeeds):'–'}],['Bedtime',function(r){return r.bed!=null?fmtTod(r.bed):'–'}],['Up',function(r){return r.up!=null?fmtTod(r.up):'–'}]];
+    $('pWeeks').innerHTML='<div class="p-h"><b>Week by week</b><span>averages per day, newest on the right</span></div><div class="p-wkwrap"><table class="p-wk"><tr><th></th>'+W.map(function(r){return '<th>'+r.lab+'</th>'}).join('')+'</tr>'+
+      rowsW.map(function(rw){ return '<tr><td>'+rw[0]+'</td>'+W.map(function(r,i){return '<td'+(i===W.length-1?' class="cur"':'')+'>'+rw[1](r)+'</td>'}).join('')+'</tr>'; }).join('')+'</table></div>'+
+      '<div class="p-foot">Each column is 7 full days, the last three weeks. Handy to show at the health nurse.</div>';
+  } else $('pWeeks').hidden=true;
+
+  // ---- 6. what seems to help (only when the difference is clear, always with how many it is based on)
+  var help=[];
+  var pairs=M.wakes.filter(function(w){return (w.kind==='Day'||w.kind==='Morning')&&w.end>=d0-14*DAY}).map(function(w){
+    var s=M.sleeps.filter(function(x){return x.start===w.end&&isNap(x)})[0]; return s?{aw:w.dur,nap:s.dur}:null; }).filter(Boolean);
+  if(pairs.length>=8){ var srt=pairs.map(function(p){return p.aw}).sort(function(a,b){return a-b}), md=srt[Math.floor(srt.length/2)];
+    var lo=pairs.filter(function(p){return p.aw<md}), hi=pairs.filter(function(p){return p.aw>=md}), a1=avg(lo.map(function(p){return p.nap})), a2=avg(hi.map(function(p){return p.nap}));
+    if(lo.length>=4&&hi.length>=4&&Math.abs(a1-a2)>=8*MIN) help.push(['Awake time and nap length','Naps last about <b>'+dur(Math.max(a1,a2),true)+'</b> when he has been awake '+(a1>a2?'less':'more')+' than '+dur(md,true)+', and '+dur(Math.min(a1,a2),true)+' otherwise.',pairs.length+' naps, last 2 weeks']); }
+  var tagged=M.sleeps.filter(function(s){return isNap(s)&&s.place&&s.start>=d0-14*DAY}), pl={};
+  tagged.forEach(function(s){ (pl[s.place]=pl[s.place]||[]).push(s.dur); });
+  var plk=Object.keys(pl).filter(function(k){return pl[k].length>=4}).sort(function(a,b){return avg(pl[b])-avg(pl[a])});
+  if(plk.length>=2) help.push(['Where he naps', plk.map(function(k){return '<b>'+esc(k)+'</b> '+dur(avg(pl[k]),true)}).join(' · ')+'.', plk.map(function(k){return esc(k)+' '+pl[k].length}).join(', ')+' naps, last 2 weeks'+(Object.keys(pl).length>plk.length?' · places with fewer than 4 naps left out':'')]);
+  else if(tagged.length) help.push(['Where he naps','Tag a few more naps with a place to compare places.',tagged.length+' naps tagged so far']);
+  var ngs=nl.filter(function(x){return x.bed>=d0-21*DAY}).map(function(x){return {b:todMin(x.bed,true),s:x.stretch}});
+  if(ngs.length>=8){ var bm=median(ngs.map(function(x){return x.b})), e1=ngs.filter(function(x){return x.b<bm}), l1=ngs.filter(function(x){return x.b>=bm});
+    var se=avg(e1.map(function(x){return x.s})), slt=avg(l1.map(function(x){return x.s}));
+    if(e1.length>=3&&l1.length>=3&&Math.abs(se-slt)>=20*MIN) help.push(['Bedtime and the night','The longest stretch is about <b>'+dur(Math.max(se,slt),true)+'</b> on nights he goes down '+(se>slt?'before':'at or after')+' '+fmtTod(bm)+', against '+dur(Math.min(se,slt),true)+' otherwise.',ngs.length+' nights, last 3 weeks']); }
+  $('pHelp').innerHTML='<div class="p-h"><b>What seems to help</b><span>patterns in his own data</span></div>'+
+    (help.length?help.map(function(h){return '<div class="p-help"><b>'+h[0]+'</b><p>'+h[1]+'</p><small>'+h[2]+'</small></div>'}).join(''):'<div class="empty">No clear patterns yet – this fills in as more days are logged.</div>')+
+    '<div class="p-foot">These are tendencies, not rules – a handful of days can tip them.</div>';
+}
+/* ===== server, queue, logging, undo (same as the old app) ===== */
+/* ---------- server ---------- */
+function setSync(s,txt){ $('dot').className='dot'+(s?' '+s:''); $('synctxt').textContent=txt; }
+/* taps made without a connection wait on the phone and are sent later */
+var QKEY='babylog_queue', QUEUE=[], flushing=false, QN=0, FAILS=0, LASTSEND=null, RETRY=null;
+// every tap goes into this list first (kept on the phone), so a tap is never lost or ignored; it is sent in the background, in order
+try{ QUEUE=JSON.parse(localStorage.getItem(QKEY)||'[]')||[]; }catch(e){ QUEUE=[]; }
+QUEUE.forEach(function(q){ if(!q[2]) q[2]='o'+(QN++); if(q[4]==null) q[4]=0; });
+function saveQ(){ try{ localStorage.setItem(QKEY,JSON.stringify(QUEUE)); }catch(e){} }
+// the app can be open twice on one phone (home screen + Safari): always work from the saved list, so one copy can't bring back presses the other already sent
+function loadQ(){ try{ var q=JSON.parse(localStorage.getItem(QKEY)||'[]'); if(Array.isArray(q)) QUEUE=q; }catch(e){} }
+window.addEventListener('storage',function(e){ if(e.key===QKEY&&!flushing){ loadQ(); if(DATA){ M=build(withQueue(DATA)); render(); } syncLabel(); } });
+function withQueue(data){ if(!QUEUE.length||!data)return data; var d=JSON.parse(JSON.stringify(data));
+  QUEUE.forEach(function(q){ d.rows.push([q[0],q[0].substr(11,5)+' '+q[1]]); }); return d; }
+// a tap the Sheet already has (the answer got lost on the way back) is not sent twice
+function dropSaved(data){ if(!QUEUE.length||!data)return; var n0=QUEUE.length;
+  QUEUE=QUEUE.filter(function(q){ if(!q[3]) return true; var t=parseLocal(q[0]);
+    return !data.rows.some(function(r){ return String(r[1]).trim().slice(6)===q[1]&&Math.abs(parseLocal(r[0])-t)<=(q[3]==='live'?120000:3000); }); });
+  if(QUEUE.length!==n0) saveQ(); }
+function syncLabel(){ if(QUEUE.length) setSync('busy',flushing?'Saving…':QUEUE.length+' waiting to save'); else setSync('','Synced'); }
+var FRESH=0;
+function apply(data){
+  dropSaved(data); DATA=data; FRESH=Date.now(); skew=parseLocal(data.now)-Date.now(); M=build(withQueue(data)); render(); syncLabel();
+}
+var TABID=Math.random().toString(36).slice(2);
+function otherFlushing(){ try{ var l=JSON.parse(localStorage.getItem('babylog_flush')||'null'); return !!(l&&l.id!==TABID&&l.until>Date.now()); }catch(e){ return false; } }
+function flushLock(on){ try{ if(on) localStorage.setItem('babylog_flush',JSON.stringify({id:TABID,until:Date.now()+35000}));
+  else { var l=JSON.parse(localStorage.getItem('babylog_flush')||'null'); if(l&&l.id===TABID) localStorage.removeItem('babylog_flush'); } }catch(e){} }
+function flushQueue(){
+  if(flushing)return; loadQ(); if(!QUEUE.length){ syncLabel(); return; } clearTimeout(RETRY);
+  // the app open twice on this phone: let the other copy finish sending, then look again
+  if(otherFlushing()){ syncLabel(); RETRY=setTimeout(flushQueue,3000); return; }
+  flushing=true; flushLock(true);
+  var sending=QUEUE.slice(), ids=sending.map(function(q){return q[2]}), ls=LASTSEND;
+  // a fresh single tap is written with the Sheet's own clock, like before; anything else keeps the time it was tapped
+  var live=ls&&FAILS===0&&sending.length===ls.ids.length&&ls.ids.every(function(id){return ids.indexOf(id)>=0})&&Date.now()-ls.tap<20000;
+  sending.forEach(function(q){ q[3]=live?'live':'add'; }); saveQ(); syncLabel();
+  function ok(d){ flushing=false; flushLock(false); FAILS=0; var old=sending.filter(function(q){return Date.now()-q[4]>60000}).length;
+    QUEUE=QUEUE.filter(function(q){return ids.indexOf(q[2])<0}); saveQ(); apply(d);
+    if(ls&&LASTSEND===ls&&ls.ids.every(function(id){return ids.indexOf(id)>=0})){ LASTSEND=null;
+      if(ls.kinds[0]!=='UNDO'&&Date.now()-ls.tap<15000){ LASTLOG=findLogged(d,ls.kinds,ls.t0); if(LASTLOG) fixToast(ls.label,ls.kinds); } }
+    else if(old) toast('Saved '+old+' entr'+(old>1?'ies':'y')+' from when you were offline');
+    if(QUEUE.length) flushQueue(); }
+  function bad(e){ flushing=false; flushLock(false);
+    if(savedAnyway(e)){ refresh(); return; }   // written to the Sheet; the refresh drops it from the waiting list
+    FAILS++; syncLabel();
+    if(FAILS===1) toast('No connection – kept on the phone, saves automatically');
+    RETRY=setTimeout(function(){ if(QUEUE.length) refresh(); },Math.min(60000,5000*FAILS)); }
+  var r=google.script.run.withSuccessHandler(ok).withFailureHandler(bad);
+  if(live) r.logEvents(sending.map(function(q){return q[1]}));
+  else r.applyEdits(sending.map(function(q){return {op:'add',kind:q[1],iso:q[0]}}));
+}
+function refresh(){
+  if(flushing)return; setSync('busy',QUEUE.length?'Saving…':'Updating…');
+  google.script.run.withSuccessHandler(function(d){ apply(d); flushQueue(); })
+    .withFailureHandler(function(e){ if(QUEUE.length){ FAILS++; syncLabel(); } else setSync('err','Offline – tap to retry'); }).getData();
+}
+var LASTLOG=null, HAP=null;
+// a small tick on tap (iPhone: through a hidden switch, which iOS answers with a haptic)
+function haptic(){ try{ if(navigator.vibrate){ navigator.vibrate(12); return; }
+  if(!HAP){ HAP=document.createElement('label'); HAP.setAttribute('aria-hidden','true'); HAP.style.cssText='position:fixed;left:-200px;top:0;opacity:0;pointer-events:none';
+    HAP.innerHTML='<input type="checkbox" switch tabindex="-1">'; document.body.appendChild(HAP); }
+  HAP.click(); }catch(e){} }
+function log(kind){ logMany([kind]); }
+function wakeFeed(side){ logMany(['Awake',side]); }
+function nowIso(off){var d=new Date(now()+(off||0));return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds())}
+function logMany(kinds){
+  // ignore an accidental double tap on the same feed button
+  var le=M&&M.lastEntry;
+  if(kinds.length===1&&le&&le.type==='Feed'&&le.side===kinds[0]&&now()-le.t<90*1000){ toast('Already logged '+kinds[0]+' at '+hm(le.t)); return; }
+  undoArmed=0; LASTLOG=null; haptic();
+  var t0=now(), ids=[];
+  kinds.forEach(function(k,i){ var id='t'+Date.now().toString(36)+(QN++); ids.push(id); QUEUE.push([nowIso(i*1000),k,id,0,Date.now()]); }); saveQ();
+  // show it straight away, then save in the background
+  if(DATA){ M=build(withQueue(DATA)); render(); }
+  var names={Left:'Feed · Left',Right:'Feed · Right',Both:'Feed · Both',Asleep:'Asleep',Awake:'Awake',UNDO:'Undone','Vitamin D':'Vitamin D given'};
+  var label=kinds.map(function(k){return names[k]}).join(' + ')+' · '+hm(t0);
+  LASTSEND={ids:ids,kinds:kinds,t0:t0,label:label,tap:Date.now()};
+  toast(label); syncLabel(); flushQueue();
+}
+// find the rows we just wrote (newest matching rows within a few minutes)
+function findLogged(data,kinds,t0){
+  var out=[], used={};
+  for(var i=kinds.length-1;i>=0;i--){ var k=kinds[i], hit=null;
+    for(var j=data.rows.length-1;j>=0;j--){ var r=data.rows[j]; if(used[r[2]])continue;
+      var t=parseLocal(r[0]); if(Math.abs(t-t0)>3*MIN)continue;
+      var ty=classify(r[1]), sd=sideOf(r[1]);
+      if((k==='Asleep'||k==='Awake')?ty===k:k==='Vitamin D'?ty==='Vitamin':(ty==='Feed'&&sd===k)){hit={row:r[2],iso:r[0],kind:k};break;} }
+    if(!hit)return null; used[hit.row]=1; out.unshift(hit); }
+  return out;
+}
+function fixToast(label,kinds){
+  var feed=LASTLOG.filter(function(x){return ['Left','Right','Both'].indexOf(x.kind)>=0})[0], h='<span class="tt">'+esc(label)+'</span>';
+  if(feed) ['Left','Right'].forEach(function(sd){ if(sd!==feed.kind) h+='<button onclick="fixSide(\''+sd+'\')">→ '+sd+'</button>'; });
+  h+='<button class="u" onclick="fixUndo()">Undo</button>';
+  toast(h,6500,true);
+}
+function fixSide(sd){
+  var feed=LASTLOG&&LASTLOG.filter(function(x){return ['Left','Right','Both'].indexOf(x.kind)>=0})[0]; if(!feed)return;
+  LASTLOG=null; toast('Changing to '+sd+'…'); setSync('busy','Saving…');
+  google.script.run.withSuccessHandler(function(d){apply(d);toast('Changed to '+sd)})
+    .withFailureHandler(function(e){setSync('err','Not saved');toast((e&&e.message)||'Could not change');refresh()})
+    .applyEdits([{op:'edit',row:feed.row,iso:feed.iso,newIso:feed.iso,side:sd}]);
+}
+function fixUndo(){
+  if(!LASTLOG)return; var ops=LASTLOG.map(function(x){return {op:'delete',row:x.row,iso:x.iso}}); LASTLOG=null;
+  toast('Undoing…'); setSync('busy','Saving…');
+  google.script.run.withSuccessHandler(function(d){apply(d);toast('Undone')})
+    .withFailureHandler(function(e){setSync('err','Not saved');toast((e&&e.message)||'Could not undo');refresh()})
+    .applyEdits(ops);
+}
+function toggleSleep(){ var le=M&&M.lastEntry;
+  // a double tap would log "asleep" and "awake" a second apart
+  if(le&&(le.type==='Asleep'||le.type==='Awake')&&now()-le.t<5000){ toast('Already logged '+(le.type==='Asleep'?'asleep':'awake')+' at '+hm(le.t)); return; }
+  log(M&&M.state==='Asleep'?'Awake':'Asleep'); }
+function undoLast(){
+  if(!M||!M.lastEntry||busy)return;
+  if(undoArmed>now()){
+    // the other phone may have logged something since: only undo with fresh data, so we never remove the wrong entry
+    if(Date.now()-FRESH>45000&&!flushing){ toast('Checking the latest entry…'); refresh(); undoArmed=now()+8000; setTimeout(render,8100); return; }
+    undoArmed=0; var le=M.lastEntry;
+    if(!le.row){ // still waiting on the phone
+      if(flushing){ toast('Saving it – try undo again in a second'); return; }
+      for(var i=QUEUE.length-1;i>=0;i--){ if(QUEUE[i][0]===le.iso){ QUEUE.splice(i,1); break; } }
+      saveQ(); M=build(withQueue(DATA)); render(); syncLabel(); toast('Undone'); return; }
+    busy=true; toast('Undoing…'); setSync('busy','Saving…');
+    google.script.run.withSuccessHandler(function(d){busy=false;apply(d);toast('Undone')})
+      .withFailureHandler(function(e){busy=false;setSync('err','Not saved');toast((e&&e.message)||'Could not undo – try again');refresh()})
+      .applyEdits([{op:'delete',row:le.row,iso:le.iso}]);
+    return; }
+  undoArmed=now()+5000; render(); setTimeout(render,5100);
+  if(Date.now()-FRESH>45000&&!flushing) refresh();   // so "Undo …?" shows what is really the last entry
+}
+/* ===== shared rules, nights, next feed (same as the old app) ===== */
+/* ---------- shared rules so every number in the app agrees ---------- */
+var CATNAP=15*MIN; // naps shorter than this are shown but not counted as a nap
+function isNap(s){ return s.kind==='Nap'&&s.dur>=CATNAP; }
+// sleep inside a time window (a night that crosses midnight is split between the two days)
+function sleepIn(a,b,kind){ return M.sleeps.reduce(function(t,s){ if(kind&&s.kind!==kind)return t; return t+Math.max(0,Math.min(s.end,b)-Math.max(s.start,a)); },0); }
+function dayEnd(t){ var e=new Date(t); e.setDate(e.getDate()+1); return e.getTime(); }
+// one night = the long sleep plus the night-time sleeps around it (false start before, night wake-ups after)
+function nightsList(){ var out=[];
+  M.sleeps.forEach(function(x,i){ if(!x.long||minsOfDay(x.start)<12*60)return; var segs=[x];
+    if(i>0&&M.sleeps[i-1].bed) segs.unshift(M.sleeps[i-1]);
+    for(var j=i+1;j<M.sleeps.length;j++){ var y=M.sleeps[j]; if(y.kind!=='Night'||y.start-segs[segs.length-1].end>3*HOUR||minsOfDay(y.start)>=9*60&&minsOfDay(y.start)<12*60)break; segs.push(y); }
+    var feeds=M.feeds.filter(function(f){return f.start>segs[0].start&&f.start<segs[segs.length-1].end}), mx=0;
+    segs.forEach(function(sg){ var pts=[sg.start].concat(feeds.filter(function(f){return f.start>sg.start&&f.start<sg.end}).map(function(f){return f.start})).concat([sg.end]);
+      for(var k=1;k<pts.length;k++)mx=Math.max(mx,pts[k]-pts[k-1]); });
+    out.push({bed:x.bedStart||x.start,start:x.start,end:segs[segs.length-1].end,stretch:mx,feeds:feeds.length,slept:segs.reduce(function(a,b){return a+b.dur},0)}); });
+  return out; }
+
+/* ---------- next feed: how long the gap usually is after a feed at this time of day ---------- */
+function nextFeedGap(t,n,longer){
+  var F=M.feeds, T=minsOfDay(t);
+  function circ(a,b){var d=Math.abs(a-b)%1440;return Math.min(d,1440-d)}
+  function med(a){a=a.slice().sort(function(x,y){return x-y});var m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2}
+  var wins=[90,150];
+  for(var w=0;w<wins.length;w++){ var a=[];
+    for(var j=1;j<F.length;j++){ var pv=F[j-1], g=F[j].start-pv.start;
+      if(g>=12*HOUR||pv.start<n-14*DAY)continue; if(circ(minsOfDay(pv.start),T)<=wins[w]) a.push(g); }
+    if(longer) a=a.filter(function(g){return g>longer});
+    if(a.length>=3) return med(a); }
+  var ints=F.filter(function(f){return f.interval&&f.interval<12*HOUR&&f.start>=n-3*DAY}).map(function(f){return f.interval});
+  return ints.length?ints.reduce(function(a,b){return a+b},0)/ints.length:0;
+}
+
+/* ---------- next feed, nap-aware: in the day he feeds when he wakes, not in the middle of a nap ---------- */
+// typical nap length for a nap starting at time s: the last nap before bedtime is shorter (in his data ~10 min),
+// so evening naps use the evening naps of the last 2 weeks; other naps keep the usual length
+function napLenFor(s,n,fallback,slept){
+  var bed=(M.bedAvg!=null?M.bedAvg:toMin(M.S.nightStart)), evStart=bed-130, m=minsOfDay(s), eve=m>=evStart&&m<bed;
+  function mid(a){ a=a.slice().sort(function(x,y){return x-y}); var k=Math.floor(a.length/2); return a.length%2?a[k]:(a[k-1]+a[k])/2; }
+  var cur=null; M.sleeps.forEach(function(x){ if(x.start===s) cur=x; }); var place=cur&&cur.place||(s===M.since&&M.state==='Asleep'&&M.sinceEv&&M.sinceEv.place)||'';
+  var naps=M.sleeps.filter(function(x){ var mm=minsOfDay(x.start), xe=mm>=evStart&&mm<bed; return x.kind==='Nap'&&x.start!==s&&x.dur>=15*MIN&&x.start>=n-14*DAY&&x.end<=n&&(eve?xe:!xe); });
+  // naps that started around the same time of day (a morning nap can be long while the late-afternoon one is short)
+  if(NAP_TOD){ var td=naps.filter(function(x){ var d=Math.abs(minsOfDay(x.start)-m); return Math.min(d,1440-d)<=NAP_TOD; }); if(td.length>=6){ naps=td; eve=true; } }
+  // where he sleeps (pram, bed, on someone): his naps there, when he has had enough of them lately
+  if(place&&NAP_PLACE){ var sp=naps.filter(function(x){return x.place===place}); if(sp.length>=4) naps=sp; else place=''; }
+  var pool=naps.map(function(x){return x.dur}), K=NSHIFT_K, shifted=false;
+  // a new rhythm: his last few naps were all clearly longer (or shorter) than before, so go by those
+  if(K&&pool.length>=K+3){ var last=pool.slice(-K), bf=mid(pool.slice(0,-K)), lm=mid(last), up=last.filter(function(d){return d>bf}).length, dn=last.filter(function(d){return d<bf}).length;
+    if((up===K||dn===K)&&Math.abs(lm-bf)>=Math.max(15*MIN,0.25*bf)){ pool=last; shifted=true; } }
+  // napping now: the typical length of his naps that lasted at least as long as this one already has
+  if(slept>0){ var longer=pool.filter(function(d){return d>slept}); if(longer.length>=(shifted?2:4)) return mid(longer); if(shifted&&!longer.length) return fallback; }
+  if((eve||place||shifted)&&pool.length>=(shifted?K:4)) return mid(pool);
+  return fallback;
+}
+function nextFeedAt(lf,n){
+  var g=nextFeedGap(lf.start,n); if(!g) return null;
+  // still asleep at night after the usual gap: use the gaps that were at least this long
+  if(M.state==='Asleep'&&M.curKind&&M.curKind(n)==='Night'&&lf.start+g<n){ var g2=nextFeedGap(lf.start,n,n-lf.start); if(g2&&lf.start+g2>n) g=g2; }
+  var t=lf.start+g, out={t:t,afterNap:false};
+  function md(a){a=a.slice().sort(function(x,y){return x-y});var m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2}
+  // down for the night and not fed since: the first night feed comes after his usual first stretch, not on the evening's short gaps
+  if(M.state==='Asleep'&&M.curKind(n)==='Night'&&lf.start<M.since+15*MIN){
+    var fs=[]; nightsList().forEach(function(x){ if(x.end>n||x.start<n-8*DAY)return;
+      var f=M.feeds.filter(function(f){return f.start>x.start})[0]; if(f&&f.start<x.end) fs.push(f.start-x.start); });
+    if(fs.length>=3){ var gone=n-M.since, lg=fs.filter(function(x){return x>gone}); return {t:M.since+(gone>md(fs)&&lg.length>=3?md(lg):md(fs)),afterNap:false}; } }
+  var napNow=M.state==='Asleep'&&M.curKind(n)==='Nap'; // napping now: the feed waits until he wakes, also early in the morning
+  if((M.isNight(t)&&!napNow)||M.kindNow==='Night'||M.kindNow==='Evening') return out;
+  var naps=M.sleeps.filter(function(x){return x.kind==='Nap'&&x.dur>=15*MIN&&x.start>=n-7*DAY&&x.end<=n});
+  if(naps.length<3) return out;
+  var napLen=md(naps.map(function(x){return x.dur})), dl=[];
+  naps.forEach(function(x){ var f=M.feeds.filter(function(f){return f.start>=x.end-10*MIN&&f.start<=x.end+45*MIN})[0]; if(f) dl.push(Math.max(0,f.start-x.end)); });
+  var delay=dl.length>=3?md(dl):10*MIN, wake=null;
+  if(M.state==='Asleep'&&M.curKind(n)==='Nap') wake=Math.max(n+5*MIN,M.since+napLenFor(M.since,n,napLen,n-M.since));            // napping now
+  else if(M.state==='Awake'&&M.nextSleep&&!M.isBedtime&&t>=M.nextSleep) wake=M.nextSleep+napLenFor(M.nextSleep,n,napLen);  // would land in the next nap
+  if(wake&&t<wake+delay){ out.t=wake+delay; out.afterNap=true; }
+  return out;
+}
+/* ===== night mode (same as the old app) ===== */
+/* ---------- night mode (per phone): on by itself 21–06, the moon button overrides until the next switch ---------- */
+var NIGHT_ON=null, WAKELOCK=null;
+function nightAuto(t){ var m=minsOfDay(t); return m>=21*60||m<6*60; }
+function nextSwitch(t){ var d=new Date(t), m=d.getHours()*60+d.getMinutes(); d.setSeconds(0,0);
+  if(m<6*60) d.setHours(6,0); else if(m<21*60) d.setHours(21,0); else { d.setDate(d.getDate()+1); d.setHours(6,0); } return d.getTime(); }
+function nightOverride(){ try{ var o=JSON.parse(localStorage.getItem('babylog_night')||'null'); if(o&&o.until>Date.now())return o; }catch(e){} return null; }
+function applyNight(){
+  var o=nightOverride(), on=o?o.on:nightAuto(Date.now());
+  if(on!==NIGHT_ON){ NIGHT_ON=on; document.documentElement.classList.toggle('night',on);
+    document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){ if(!m.dataset.c)m.dataset.c=m.content; m.content=on?'#000000':m.dataset.c; }); }
+  keepAwake(on&&document.visibilityState==='visible');
+}
+function toggleNight(){ var on=!NIGHT_ON; try{ localStorage.setItem('babylog_night',JSON.stringify({on:on,until:nextSwitch(Date.now())})); }catch(e){}
+  applyNight(); toast(on?'Night mode on – screen stays on while the app is open':'Night mode off'); }
+function keepAwake(want){
+  try{ if(want&&!WAKELOCK&&navigator.wakeLock) navigator.wakeLock.request('screen').then(function(l){ WAKELOCK=l; l.addEventListener('release',function(){WAKELOCK=null}); }).catch(function(){});
+       if(!want&&WAKELOCK){ WAKELOCK.release(); WAKELOCK=null; } }catch(e){}
+}
+document.addEventListener('visibilitychange',applyNight);
+setInterval(applyNight,30000);
+/* ===== health nurse summary (same as the old app) ===== */
+/* ---------- summary for the health nurse ---------- */
+var SUMDAYS=7;
+function summaryData(days){
+  var n=now(), end=startOfDay(n), rows=[], first=Infinity;
+  M.feeds.forEach(function(f){first=Math.min(first,f.start)}); M.sleeps.forEach(function(x){first=Math.min(first,x.start)});
+  var nights=nightsList();
+  for(var i=days;i>=1;i--){
+    var e=new Date(end); e.setDate(e.getDate()-i+1); var d1=e.getTime(); var b=new Date(end); b.setDate(b.getDate()-i); var d0=b.getTime();
+    if(d1<=first)continue;
+    var fd=M.feeds.filter(function(f){return f.start>=d0&&f.start<d1});
+    if(!fd.length&&!sleepIn(d0,d1))continue;
+    var naps=M.sleeps.filter(function(x){return isNap(x)&&x.start>=d0&&x.start<d1});
+    var nt=nights.filter(function(x){return x.bed>=d0+12*HOUR&&x.bed<d1})[0];
+    var nightFeeds=nt?nt.feeds:null;
+    rows.push({d:d0, feeds:fd.length, sleep:sleepIn(d0,d1), day:naps.reduce(function(a,x){return a+x.dur},0), naps:naps.length,
+      napLen:naps.map(function(x){return x.dur}), bed:nt?nt.bed:null, up:nt?nt.end:null, stretch:nt?nt.stretch:null, nfeeds:nightFeeds, nslept:nt?nt.slept:null,
+      vit:M.vits.some(function(v){return v.t>=d0&&v.t<d1})});
+  }
+  return rows;
+}
+function sumAvg(rows,k){ var a=rows.map(function(r){return r[k]}).filter(function(v){return v!=null}); return a.length?avg(a):null; }
+function hmM(m){ return m==null?'–':fmtTod(m); }
+function durS(ms){ return ms==null?'–':dur(ms,true); }
+function summaryHtml(days,forPrint){
+  var rows=summaryData(days), S=M.S, n=now();
+  var ageD=Math.floor((n-parseLocal(S.birth+'T00:00:00'))/DAY), age=Math.floor(ageD/7)+' weeks '+(ageD%7)+' days';
+  if(!rows.length) return '<div class="empty">Not enough data yet.</div>';
+  var bedM=rows.filter(function(r){return r.bed}).map(function(r){return todMin(r.bed,true)}), upM=rows.filter(function(r){return r.up}).map(function(r){return todMin(r.up)});
+  var stretches=rows.map(function(r){return r.stretch}).filter(Boolean), allNap=[].concat.apply([],rows.map(function(r){return r.napLen}));
+  var from=new Date(rows[0].d), to=new Date(rows[rows.length-1].d), fmt=function(d){return d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
+  var h='<div class="sum">'+
+    (forPrint?'<h2 style="margin:0 0 4px">Baby log – summary</h2>':'')+
+    '<div class="sh-sub">'+fmt(from)+' – '+fmt(to)+' ('+rows.length+' full days) · age '+age+'</div>'+
+    '<h4>Average per day</h4><div class="kv">'+
+      '<div><b>'+(Math.round(sumAvg(rows,'feeds')*10)/10)+'</b><span>Feeds (24 h)</span></div>'+
+      '<div><b>'+durS(sumAvg(rows,'sleep'))+'</b><span>Sleep in total (24 h)</span></div>'+
+      '<div><b>'+durS(sumAvg(rows,'day'))+'</b><span>Day sleep · '+(Math.round(sumAvg(rows,'naps')*10)/10)+' naps</span></div>'+
+      '<div><b>'+durS(allNap.length?median(allNap):null)+'</b><span>Typical nap length</span></div>'+
+    '</div><h4>Nights</h4><div class="kv">'+
+      '<div><b>'+hmM(bedM.length?avg(bedM):null)+'</b><span>Bedtime (average)</span></div>'+
+      '<div><b>'+hmM(upM.length?avg(upM):null)+'</b><span>Up for the day (average)</span></div>'+
+      '<div><b>'+durS(stretches.length?avg(stretches):null)+'</b><span>Longest stretch (average)</span></div>'+
+      '<div><b>'+durS(stretches.length?Math.max.apply(null,stretches):null)+'</b><span>Longest stretch (best)</span></div>'+
+      '<div><b>'+(sumAvg(rows,'nfeeds')==null?'–':Math.round(sumAvg(rows,'nfeeds')*10)/10)+'</b><span>Feeds during the night</span></div>'+
+      (S.vitOn!==false?'<div><b>'+rows.filter(function(r){return r.vit}).length+' / '+rows.length+'</b><span>Days with vitamin D</span></div>':'')+
+    '</div><h4>Day by day</h4><table><tr><th>Day</th><th>Feeds</th><th>Sleep</th><th>Naps</th><th>Bed</th><th>Stretch</th>'+(S.vitOn!==false?'<th>D</th>':'')+'</tr>'+
+    rows.map(function(r){ return '<tr><td>'+new Date(r.d).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'numeric'})+'</td><td>'+r.feeds+'</td><td>'+durS(r.sleep)+'</td><td>'+r.naps+'</td><td>'+(r.bed?hm(r.bed):'–')+'</td><td>'+durS(r.stretch)+'</td>'+(S.vitOn!==false?'<td>'+(r.vit?'✓':'–')+'</td>':'')+'</tr>'; }).join('')+
+    '</table><div class="note">Feeds: presses within '+S.groupMin+' min count as one feed. Night: from bedtime until he is up for the day; "stretch" is the longest time asleep without a feed. Bed and stretch are listed on the day the night starts.</div></div>';
+  return h;
+}
+function summaryText(days){
+  var rows=summaryData(days); if(!rows.length)return '';
+  var t=['Baby log – last '+rows.length+' days'], a=function(k){return sumAvg(rows,k)};
+  var stretches=rows.map(function(r){return r.stretch}).filter(Boolean);
+  t.push('Per day: '+(Math.round(a('feeds')*10)/10)+' feeds, '+durS(a('sleep'))+' sleep ('+durS(a('day'))+' in '+(Math.round(a('naps')*10)/10)+' naps)');
+  if(stretches.length) t.push('Nights: longest stretch '+durS(avg(stretches))+' on average (best '+durS(Math.max.apply(null,stretches))+'), '+(Math.round(a('nfeeds')*10)/10)+' feeds per night');
+  t.push(''); rows.forEach(function(r){ t.push(new Date(r.d).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'numeric'})+': '+r.feeds+' feeds · '+durS(r.sleep)+' sleep · '+r.naps+' naps'+(r.bed?' · bed '+hm(r.bed):'')+(r.stretch?' · stretch '+durS(r.stretch):'')); });
+  return t.join('\n');
+}
+function openSummary(days){
+  if(!M)return; SUMDAYS=days||SUMDAYS;
+  openSheet('<h3>Summary for the health nurse</h3>'+
+    '<div style="margin:8px 0 4px">'+seg('sumDays',['7 days','14 days'],SUMDAYS===14?'14 days':'7 days')+'</div>'+
+    summaryHtml(SUMDAYS)+
+    '<div class="acts"><button class="b-sec" onclick="shareSummary()">Share as text</button><button class="b-pri" onclick="printSummary()">Save as PDF</button></div>');
+  $('sumDays').onpick=function(v){ openSummary(v==='14 days'?14:7); };
+}
+function shareSummary(){ var t=summaryText(SUMDAYS);
+  if(navigator.share) navigator.share({title:'Baby log summary',text:t}).catch(function(){}); else copyText(t,'Summary copied'); }
+function printSummary(){ var p=$('printArea'); if(!p){ p=document.createElement('div'); p.id='printArea'; document.body.appendChild(p); }
+  p.innerHTML=summaryHtml(SUMDAYS,true); setTimeout(function(){ window.print(); },50); }
+/* ===== last night (same as the old app) ===== */
+function lastNight(n){ var d0=startOfDay(n), l=nightsList().filter(function(x){return x.end>=d0+3*HOUR&&x.end<=n}); return l[l.length-1]||null; }
+/* ===== forgotten press (same as the old app) ===== */
+// a forgotten press: "awake" right through the night, or a "nap" that has gone on for hours
+var MISS_SKIP={};
+function missedPress(n){
+  if(!M||MISS_SKIP[M.since]) return null;
+  var since=M.since, d=n-since, fs=M.feeds.filter(function(f){return f.start>since});
+  if(M.state==='Awake'){
+    var crossesNight=false; for(var t=since;t<=n;t+=30*MIN){ var m=minsOfDay(t); if(m>=60&&m<240){ crossesNight=true; break; } }
+    if(d>=4*HOUR&&crossesNight){ var f=fs[0], est=f?Math.min(f.end+10*MIN,n):since+30*MIN;
+      return {kind:'Asleep',t:est,q:'Awake since '+hm(since)+'? “Fell asleep” was probably not pressed.',why:f?'after the '+hm(f.start)+' feed':''}; }
+  } else if(M.state==='Asleep'&&M.curKind(n)==='Nap'&&d>=3*HOUR){
+    var f2=fs[0], est2=f2?f2.start:since+60*MIN;
+    return {kind:'Awake',t:est2,q:'Napping for '+dur(d,true)+'? “Woke up” was probably not pressed.',why:f2?'he was fed at '+hm(f2.start):''};
+  }
+  return null;
+}
+function missFix(){ var x=missedPress(now()); if(!x)return; addLater([{kind:x.kind,t:x.t}],(x.kind==='Asleep'?'Fell asleep ':'Woke up ')+hm(x.t)+' added'); }
+function missPick(){ var x=missedPress(now()); openEarlier('sleep'); if(x){ try{ $('ek').onpick(x.kind==='Asleep'?'Fell asleep':'Woke up'); setT('ea',x.t); ecUpdate(); }catch(e){} } }
+function missNo(){ MISS_SKIP[M.since]=1; render(); }
+/* ===== expected naps, usual day (same as the old app) ===== */
+// the rest of today as expected naps: next nap, then his usual awake time and nap length until bedtime
+function planNaps(n){
+  var out=[], S=M.S, bedT=startOfDay(n)+(M.bedAvg!=null?M.bedAvg:toMin(S.nightStart))*MIN, t;
+  var nl=median(M.sleeps.filter(function(x){return x.kind==='Nap'&&x.dur>=15*MIN&&x.start>=n-7*DAY}).map(function(x){return x.dur}))||40*MIN;
+  var ww=(M.dayWW||100)*MIN, L=function(x){ return napLenFor(x,n,nl); };
+  if(M.state==='Awake'&&M.nextSleep&&!M.isBedtime&&M.kindNow!=='Night'&&M.kindNow!=='Evening'){ t=Math.max(M.nextSleep,n); out.push({t:t,e:t+L(t),next:true}); t+=L(t)+ww; }
+  else if(M.state==='Asleep'&&M.curKind(n)==='Nap'){ var we=Math.max(n+5*MIN,M.since+napLenFor(M.since,n,nl,n-M.since)); out.push({t:n,e:we,wake:true}); t=we+ww; }
+  else if(M.state==='Awake'&&M.isBedtime&&M.nextSleep&&M.kindNow!=='Night'){ out.push({t:Math.max(M.nextSleep,n),e:startOfDay(n)+DAY,bed:true,next:true}); return out; }
+  else return out;
+  for(var k=0;k<4&&t+20*MIN<bedT-45*MIN;k++){ var l=L(t); out.push({t:t,e:Math.min(t+l,bedT)}); t+=l+ww; }
+  out.push({t:Math.max(bedT,t-ww,n),e:startOfDay(n)+DAY,bed:true});
+  return out;
+}
+function v3Usual(n){ // averages over the last 7 full days
+  var d0=startOfDay(n), f=[], np=[], tot=[], up=[];
+  for(var i=1;i<=7;i++){ var a=new Date(d0); a.setDate(a.getDate()-i); var t=a.getTime(), st=dayStats(t); if(!st)continue;
+    var e=new Date(t); e.setDate(e.getDate()+1);
+    f.push(M.feeds.filter(function(x){return x.start>=t&&x.start<e.getTime()}).length); np.push(st.naps); tot.push(st.total); if(st.up!=null)up.push(st.up); }
+  if(f.length<3) return null;
+  var av=function(a){return a.reduce(function(x,y){return x+y},0)/a.length};
+  return {feeds:Math.round(av(f)), naps:Math.round(av(np)), total:av(tot), up:up.length?median(up):null};
+}
+/* ===== vitamin today (same as the old app) ===== */
+function vitToday(n){ var d0=startOfDay(n); return M.vits.filter(function(v){return v.t>=d0&&v.t<d0+DAY}); }
+/* ===== vitamin edit (same as the old app) ===== */
+function vitTap(){
+  var td=vitToday(now());
+  if(!td.length){ log('Vitamin D'); return; }
+  var v=td[0]; EDIT={kind:'vit',ref:v};
+  openSheet('<h3>Vitamin D</h3><div class="sh-sub">Given today at '+hm(v.t)+'</div>'+
+    '<div class="fld"><label>Time</label>'+dtInput('vt',v.t)+nudges('vt')+'</div>'+acts('saveVit()')+delBtn('deleteVit','Not given – remove'));
+}
+function saveVit(){ var v=EDIT.ref, t=readDt('vt'); if(!t){sheetErr('Pick a time');return} if(future(t)){sheetErr('That time is in the future');return}
+  if(!v.row){sheetErr('Still saving – try again in a moment');return}
+  send(t.substr(0,16)!==v.iso.substr(0,16)?[{op:'edit',row:v.row,iso:v.iso,newIso:t}]:[],'Vitamin D updated'); }
+function deleteVit(){ var v=EDIT.ref; if(!v.row){sheetErr('Still saving – try again in a moment');return} send([{op:'delete',row:v.row,iso:v.iso}],'Removed'); }
+/* ===== nap place (same as the old app) ===== */
+/* ---------- where he slept ---------- */
+var PLACE_SKIP={};
+function tagPlace(p){
+  var ls=M&&M.sleeps[M.sleeps.length-1]; if(!ls||!ls.a||!ls.a.row)return;
+  var st=ls.start; PLACE_SKIP[st]=1; $('placeAsk').hidden=true; toast('Nap in the '+p.toLowerCase()); setSync('busy','Saving…');
+  google.script.run.withSuccessHandler(function(d){ apply(d); })
+    .withFailureHandler(function(e){
+      if(savedAnyway(e)){ refresh(); return; }   // saved – the script only tripped afterwards
+      // usually the other phone answered first, or the log moved: check what the Sheet says now
+      google.script.run.withSuccessHandler(function(d){ apply(d); var l2=M.sleeps.filter(function(x){return x.start===st})[0];
+          if(l2&&l2.place) toast('Already saved: '+l2.place.toLowerCase());
+          else if(l2&&l2.a&&l2.a.row) google.script.run.withSuccessHandler(function(d3){apply(d3)}).withFailureHandler(function(){ toast('Could not save the place'); syncLabel(); })
+            .applyEdits([{op:'tag',row:l2.a.row,iso:l2.a.iso,place:p}]); })
+        .withFailureHandler(function(){ delete PLACE_SKIP[st]; syncLabel(); toast('No connection – the place was not saved'); render(); }).getData();
+    })
+    .applyEdits([{op:'tag',row:ls.a.row,iso:ls.a.iso,place:p}]);
+}
+function skipPlace(){ var ls=M&&M.sleeps[M.sleeps.length-1]; if(ls)PLACE_SKIP[ls.start]=1; render(); }
+/* ===== editing (same as the old app) ===== */
+/* ---------- editing ---------- */
+function isoOf(t){var d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())}
+function dtInput(id,t){return '<input type="datetime-local" class="dt" id="'+id+'" value="'+isoOf(t)+'" max="'+isoOf(now())+'">'}
+function readDt(id){var v=$(id).value; if(!v)return null; return v.length===16?v+':00':v.substr(0,19)}
+function shift(id,mins){var v=readDt(id); if(!v)return; $(id).value=isoOf(parseLocal(v)+mins*MIN);}
+function nudges(id){return '<div class="chips">'+[-15,-5,-1,1,5,15].map(function(m){return '<button onclick="shift(\''+id+'\','+m+')">'+(m>0?'+':'−')+Math.abs(m)+' min</button>'}).join('')+'</div>'}
+function seg(id,opts,val){return '<div class="seg" id="'+id+'" data-v="'+val+'">'+opts.map(function(o){return '<button class="'+(o===val?'on':'')+'" onclick="pick(\''+id+'\',\''+o+'\')">'+o+'</button>'}).join('')+'</div>'}
+function pick(id,v){var el=$(id); el.setAttribute('data-v',v); Array.prototype.forEach.call(el.children,function(b){b.classList.toggle('on',b.textContent===v)}); if(el.onpick)el.onpick(v);}
+function openSheet(html){ $('sheetBody').innerHTML=html; $('ov').classList.add('on'); $('sheet').classList.add('on'); }
+function closeSheet(){ $('ov').classList.remove('on'); $('sheet').classList.remove('on'); }
+function sheetErr(t){var e=$('sheetErr'); if(e)e.textContent=t||'';}
+function acts(saveFn,saveTxt){return '<div class="err" id="sheetErr"></div><div class="acts"><button class="b-sec" onclick="closeSheet()">Cancel</button><button class="b-pri" id="saveBtn" onclick="'+saveFn+'">'+(saveTxt||'Save')+'</button></div>'}
+function delBtn(fn,txt){return '<button class="b-del" id="delBtn" onclick="armDel(this,\''+fn+'\')">'+txt+'</button>'}
+function armDel(b,fn){ if(b.classList.contains('arm')){ window[fn](); return; } b.classList.add('arm'); b.textContent='Tap again to delete'; }
+function send(ops,msg,tries){
+  if(!ops.length){closeSheet();return}
+  var sb=$('saveBtn'); if(sb){sb.disabled=true;sb.textContent='Saving…'} setSync('busy','Saving…');
+  // an entry that was just pressed may not have its place in the Sheet yet: save the presses first, then find its row by time
+  var miss=ops.filter(function(o){return o.op!=='add'&&!o.row});
+  if(miss.length){
+    tries=(tries||0)+1;
+    miss.forEach(function(o){ if(o._k)return; var q=QUEUE.filter(function(x){return x[0]===o.iso})[0]; if(q) o._k=classify(q[1])+'|'+sideOf(q[1]); });
+    if(tries>8){ if(sb){sb.disabled=false;sb.textContent='Save'} sheetErr('Still saving the last press – try again in a moment'); syncLabel(); return; }
+    var go=function(){ miss.forEach(function(o){ var t=parseLocal(o.iso), best=null, bd=2*MIN;
+      (DATA&&DATA.rows||[]).forEach(function(x){ if(!x[2])return; if(o._k&&classify(String(x[1]))+'|'+sideOf(String(x[1]))!==o._k)return; var dd=Math.abs(parseLocal(x[0])-t); if(dd<=bd){ bd=dd; best=x; } });
+      if(best){ o.row=best[2]; o.iso=best[0]; } }); send(ops,msg,tries); };
+    if(QUEUE.length){ flushQueue(); setTimeout(go,1500); }
+    else google.script.run.withSuccessHandler(function(d){ apply(d); go(); }).withFailureHandler(function(){ setTimeout(go,1500); }).getData();
+    return;
+  }
+  google.script.run.withSuccessHandler(function(d){apply(d);closeSheet();toast(msg||'Saved');})
+    .withFailureHandler(function(e){
+      // the script saved the change but tripped over the Homey step afterwards (fixed in the script): treat as saved
+      if(savedAnyway(e)){ closeSheet(); toast(msg||'Saved'); refresh(); return; }
+      if(sb){sb.disabled=false;sb.textContent='Save'} setSync('err','Not saved'); sheetErr((e&&e.message)||'Could not save – try again'); refresh(); })
+    .applyEdits(ops.map(function(o){ var c={}; for(var k in o) if(k!=='_k') c[k]=o[k]; return c; }));
+}
+function savedAnyway(e){ return /fresh is not defined/i.test(String(e&&e.message||e||'')); }
+function future(iso){return parseLocal(iso)>now()+60000}
+
+var EDIT=null;
+function openItem(i){
+  var it=ITEMS[i]; if(!it)return; EDIT=it; RM={};
+  if(it.kind==='vit'){ var v=it.ref; EDIT=it;
+    openSheet('<h3>Vitamin D</h3><div class="sh-sub">'+dayName(v.t)+' at '+hm(v.t)+'</div><div class="fld"><label>Time</label>'+dtInput('vt',v.t)+nudges('vt')+'</div>'+acts('saveVit()')+delBtn('deleteVit','Not given – remove'));
+    return; }
+  if(it.kind==='feed'){
+    var f=it.ref, h='<h3>Feed</h3><div class="sh-sub">'+dayName(f.start)+' at '+hm(f.start)+(f.ev.length>1?' · '+f.ev.length+' presses':'')+'</div>';
+    f.ev.forEach(function(e,j){
+      h+='<div class="press">'+(f.ev.length>1?'<div class="fld" style="margin:0 0 8px"><label>Press '+(j+1)+'</label></div>':'')+
+        '<div class="fld"><label>Side</label>'+seg('side'+j,['Left','Both','Right'],e.side||'')+'</div>'+
+        '<div class="fld"><label>Time</label>'+dtInput('t'+j,e.t)+nudges('t'+j)+'</div>'+
+        (f.ev.length>1?'<button class="mini-del" id="rm'+j+'" onclick="toggleRm('+j+')">Remove this press</button>':'')+'</div>';
+    });
+    h+=acts('saveFeed()')+delBtn('deleteItem','Delete this feed');
+    openSheet(h);
+  } else {
+    var s=it.ref, h2='<h3>'+(s.b?(s.kind==='Night'?'Night sleep':'Nap'):'Sleeping now')+'</h3><div class="sh-sub">'+dayName(s.start)+(s.b?' · '+dur(s.b.t-s.a.t,true):'')+'</div>'+
+      '<div class="fld"><label>Fell asleep</label>'+dtInput('ta',s.a.t)+nudges('ta')+'</div>'+
+      (s.b?'<div class="fld"><label>Woke up</label>'+dtInput('tb',s.b.t)+nudges('tb')+'</div>':'')+
+      (s.a&&s.a.row?'<div class="fld"><label>Where</label>'+seg('pl',M.S.places.concat(['–']),s.place||(s.a.place)||'–')+'</div>':'')+
+      acts('saveSleep()')+delBtn('deleteItem',s.b?'Delete this sleep':'Delete – he isn\'t asleep');
+    openSheet(h2);
+  }
+}
+var RM={};
+function toggleRm(j){ RM[j]=!RM[j]; var b=$('rm'+j); b.textContent=RM[j]?'Will be removed – tap to keep':'Remove this press'; b.parentNode.style.opacity=RM[j]?.45:1; }
+function saveFeed(){
+  var f=EDIT.ref, ops=[];
+  for(var j=0;j<f.ev.length;j++){ var e=f.ev[j];
+    if(RM[j]){ ops.push({op:'delete',row:e.row,iso:e.iso}); continue; }
+    var t=readDt('t'+j), sd=$('side'+j).getAttribute('data-v');
+    if(!t){sheetErr('Pick a time');return} if(future(t)){sheetErr('That time is in the future');return}
+    if(t.substr(0,16)!==e.iso.substr(0,16)||(sd&&sd!==e.side)) ops.push({op:'edit',row:e.row,iso:e.iso,newIso:t,side:sd&&sd!==e.side?sd:undefined});
+  }
+  RM={}; send(ops,'Feed updated');
+}
+function saveSleep(){
+  var s=EDIT.ref, ops=[], ta=readDt('ta'), tb=s.b?readDt('tb'):null;
+  if(!ta||(s.b&&!tb)){sheetErr('Pick a time');return}
+  if(future(ta)||(tb&&future(tb))){sheetErr('That time is in the future');return}
+  if(tb&&parseLocal(tb)<=parseLocal(ta)){sheetErr('"Woke up" must be after "fell asleep"');return}
+  if(ta.substr(0,16)!==s.a.iso.substr(0,16)) ops.push({op:'edit',row:s.a.row,iso:s.a.iso,newIso:ta});
+  if(s.b&&tb.substr(0,16)!==s.b.iso.substr(0,16)) ops.push({op:'edit',row:s.b.row,iso:s.b.iso,newIso:tb});
+  var plEl=$('pl'); if(plEl){ var pv=plEl.getAttribute('data-v'); pv=pv==='–'?'':pv; if(pv!==(s.a.place||'')) ops.unshift({op:'tag',row:s.a.row,iso:s.a.iso,place:pv}); }
+  send(ops,'Sleep updated');
+}
+function deleteItem(){
+  var it=EDIT, ops=[];
+  if(it.kind==='feed') it.ref.ev.forEach(function(e){ops.push({op:'delete',row:e.row,iso:e.iso})});
+  else { ops.push({op:'delete',row:it.ref.a.row,iso:it.ref.a.iso}); if(it.ref.b) ops.push({op:'delete',row:it.ref.b.row,iso:it.ref.b.iso});
+    (it.ref.mid||[]).forEach(function(e){ if(e&&e.row) ops.push({op:'delete',row:e.row,iso:e.iso}); }); }
+  RM={}; send(ops,'Deleted');
+}
+// "Add something you forgot": pick what happened and a time (time only – today, or last night if that time hasn't come yet).
+// If it is the same kind as your last press (within 2 h), it moves that press instead of adding a second one.
+var EFIX=null, EWHICH='sleep';
+var EK={'Fell asleep':'Asleep','Woke up':'Awake','Left':'Left','Right':'Right'};
+function hhmm(t){var d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes());}
+function timeCtl(id,t){ return '<div class="tctl"><button type="button" onclick="tstep(\''+id+'\',-5)">−5</button><input type="time" id="'+id+'" value="'+hhmm(t)+'"><button type="button" onclick="tstep(\''+id+'\',5)">+5</button></div><div class="tday" id="'+id+'_d"></div>'; }
+function readT(id){ var v=$(id)&&$(id).value; if(!v||!/^\d\d:\d\d/.test(v))return null; var n=now(), d=new Date(n);
+  d.setHours(+v.substr(0,2),+v.substr(3,2),0,0); var t=d.getTime(); if(t>n+MIN) t-=DAY; return t; }
+function tday(id){ var t=readT(id), el=$(id+'_d'); if(!el)return; el.textContent=t==null?'':(t<startOfDay(now())?'Yesterday · ':'Today · ')+dur(now()-t,true)+' ago'; }
+function setT(id,t){ $(id).value=hhmm(t); tday(id); }
+function tstep(id,m){ var t=readT(id); if(t==null)return; setT(id,Math.min(now(),t+m*MIN)); ecUpdate(); }
+function ecUpdate(){ Array.prototype.forEach.call(document.querySelectorAll('#eChips button'),function(x){ x.classList.toggle('on',+x.getAttribute('data-t')===readT('ea')); }); }
+function openEarlier(which){
+  EWHICH=which; var n=now(), le=M&&M.lastEntry;
+  var kinds=which==='feed'?['Left','Right']:['Fell asleep','Woke up','Whole nap'];
+  // default: the thing you most likely forgot – the opposite of what the app thinks now
+  var def=which==='feed'?(M&&M.feeds.length&&M.feeds[M.feeds.length-1].first==='Left'?'Right':'Left'):(M&&M.state==='Asleep'?'Woke up':'Fell asleep');
+  var ctx=which==='feed'?(M&&M.feeds.length?'Last feed logged at <b>'+hm(M.feeds[M.feeds.length-1].start)+'</b>.':''):
+    (M&&M.state==='Asleep'?'Logged as <b>asleep</b> since '+hm(M.since)+'.':M&&M.state==='Awake'?'Logged as <b>awake</b> since '+hm(M.since)+'.':'');
+  var h='<h3>'+(which==='feed'?'Add a feed you forgot':'Add a sleep you forgot')+'</h3><div class="sh-sub" id="eSub">'+ctx+'</div>'+
+    '<div class="fld"><label>What happened</label>'+seg('ek',kinds,def)+'</div>'+
+    '<div class="fld" id="fa"><label id="faL"></label>'+timeCtl('ea',n-15*MIN)+'<div class="chips" id="eChips"></div></div>'+
+    '<div class="fld" id="fb" hidden><label>He woke up at</label>'+timeCtl('eb',n)+'</div>'+
+    '<div class="sh-sub" id="eFix" style="margin:4px 0 0"></div>'+acts('saveEarlier()','Add');
+  openSheet(h);
+  $('ek').onpick=function(v){
+    var k=EK[v]||v; EFIX=(le&&le.row&&n-le.t<2*HOUR&&(k===le.type||k===le.side))?le:null;
+    $('fb').hidden=v!=='Whole nap';
+    $('faL').textContent=v==='Woke up'?'He woke up at':(v==='Fell asleep'||v==='Whole nap')?'He fell asleep at':'Feed started at';
+    var base=EFIX?EFIX.t:n, steps=EFIX?[5,10,15,20,30,45]:[10,15,20,30,45,60,90,120];
+    $('eChips').innerHTML=steps.map(function(m){ return '<button type="button" data-t="'+(base-m*MIN)+'">'+(m<60?m+' min':m===90?'1½ h':(m/60)+' h')+(EFIX?' earlier':' ago')+'</button>'; }).join('');
+    Array.prototype.forEach.call($('eChips').children,function(c){ c.onclick=function(){ setT('ea',+c.getAttribute('data-t')); ecUpdate(); }; });
+    $('eFix').innerHTML=EFIX?'You pressed <b>'+(EFIX.side||(EFIX.type==='Asleep'?'Fell asleep':'Woke up'))+'</b> at '+hm(EFIX.t)+' – this moves that press to the right time, no extra entry.':'';
+    setT('ea',EFIX?base-10*MIN:(v==='Whole nap'?n-60*MIN:n-15*MIN)); setT('eb',n-5*MIN); ecUpdate();
+    var ab=$('saveBtn'); if(ab) ab.textContent=EFIX?'Move it':'Add';
+  };
+  ['ea','eb'].forEach(function(id){ $(id).oninput=function(){ tday(id); ecUpdate(); }; });
+  $('ek').onpick(def);
+}
+function saveEarlier(){
+  if(!$('sheet').classList.contains('on')) return; // second tap while the sheet is closing
+  var v=$('ek').getAttribute('data-v'), k=EK[v]||v, a=readT('ea'), n=now();
+  if(a==null){sheetErr('Pick a time');return}
+  if(v==='Whole nap'){ var b=readT('eb'); if(b==null){sheetErr('Pick when he woke up');return}
+    if(b<=a){ if(a-b>12*HOUR) a-=DAY; else {sheetErr('"Woke up" must be after "fell asleep"');return} }
+    addLater([{kind:'Asleep',t:a},{kind:'Awake',t:b}],'Nap '+hm(a)+'–'+hm(b)+' added'); return; }
+  if(EFIX&&(k===EFIX.type||k===EFIX.side)){
+    if(Math.abs(a-EFIX.t)<MIN){ closeSheet(); return; }
+    send([{op:'edit',row:EFIX.row,iso:EFIX.iso,newIso:isoOf(a)+':00'}],'Moved to '+hm(a)); return; }
+  addLater([{kind:k,t:a}],(v==='Left'||v==='Right'?'Feed · '+v:v)+' '+hm(a)+' added');
+}
+// add entries for an earlier time: shown at once and saved in the background like a normal tap
+function addLater(list,msg){
+  list.forEach(function(e){ QUEUE.push([isoOf(e.t)+':00',e.kind,'e'+Date.now().toString(36)+(QN++),0,Date.now()]); });
+  saveQ(); LASTSEND=null; haptic(); closeSheet();
+  if(DATA){ M=build(withQueue(DATA)); render(); } toast(msg); syncLabel(); flushQueue();
+}
+/* ===== settings (same as the old app) ===== */
+/* ---------- settings ---------- */
+function sr(id,label,hint,type,val,attrs){return '<div class="setrow"><span>'+label+(hint?'<small>'+hint+'</small>':'')+'</span><input id="'+id+'" type="'+type+'" value="'+esc(val)+'" '+(attrs||'')+'></div>'}
+function openSettings(){
+  if(!DATA)return; var S=DATA.settings, n=now();
+  var ageW=(n-parseLocal(S.birth+'T00:00:00'))/(7*DAY), cur=0; S.ageTable.forEach(function(r,i){ if(ageW>=r[0]) cur=i; });
+  var h='<h3>Settings</h3>'+
+    '<div class="setgrp" style="margin-top:8px"><div>On this phone</div><div class="setrow"><span>Design<small>The old one is still there – switch back any time</small></span><div style="width:150px;flex:none">'+seg('s_design',['New','Old'],'New')+'</div></div></div>'+
+    '<div class="sh-sub" style="margin-top:14px">Everything below is shared by everyone using the app.</div>'+
+    '<div class="setgrp"><div>Baby</div>'+sr('s_birth','Birth date','He is '+Math.floor(ageW)+' weeks old','date',S.birth)+'</div>'+
+    '<div class="setgrp"><div>Night</div>'+sr('s_ns','Night starts','Sleep after this counts as night','time',S.nightStart)+sr('s_ne','Night ends','','time',S.nightEnd)+'</div>'+
+    '<div class="setgrp"><div>Feeds</div>'+
+      sr('s_gm','Same feed if within (min)','Presses closer than this = one feed','number',S.groupMin,'inputmode="numeric"')+
+      sr('s_fa','Amber after (hours)','Also tells Homey: amning_amber','number',S.feedAmber,'inputmode="decimal" step="0.25"')+
+      sr('s_fr','Red after (hours)','Also tells Homey: amning_red','number',S.feedRed,'inputmode="decimal" step="0.25"')+'</div>'+
+    '<div class="setgrp"><div>Sleep suggestions</div>'+
+      sr('s_wd','Wind down warning (min before)','','number',S.windDown,'inputmode="numeric"')+
+      sr('s_sn','Short nap is under (min)','','number',S.shortNap,'inputmode="numeric"')+
+      sr('s_mp','First awake time of the day (%)','Compared with the rest of the day','number',Math.round(S.morningPct*100),'inputmode="numeric"')+
+      sr('s_tn','Trust his own data after (naps)','Before that, it leans on his age','number',S.trustN,'inputmode="numeric"')+'</div>'+
+    '<div class="setgrp"><div>Vitamin D</div>'+
+      '<div class="setrow"><span>Show vitamin D check</span><div style="width:150px;flex:none">'+seg('s_von',['On','Off'],S.vitOn===false?'Off':'On')+'</div></div>'+
+      sr('s_vt','Remind if not given by','The card turns orange after this time','time',S.vitTime||'10:00')+'</div>'+
+    '<div class="setgrp"><div>Lock screen widget</div><div id="wset"><button class="b-sec" style="width:100%;border:0;border-radius:12px;padding:12px;font:inherit;font-weight:700;margin-top:6px" onclick="openWidgetSetup()">Set up the widget</button></div></div>'+
+    '<div class="setgrp"><div>Homey</div>'+sr('s_hy','Webhook address','Homey ID or https://webhook.homey.app/…','text',DATA.homey||'','style="width:190px;text-align:left" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Not set"')+
+      '<div class="sh-sub" style="margin:6px 0 0;font-size:12.5px">Each press is sent to Homey as an event: <b>amning</b> (tag Left/Right), <b>sover</b>, <b>vaagen</b>, <b>dvitamin</b>. Every 5 minutes the Google script also sends <b>amning_amber</b> and <b>amning_red</b> when “Amber after” / “Red after” has passed since the last feed (tag = minutes). Saving sends a <b>test</b> event.</div></div>'+
+    '<div class="setgrp"><div>Nap places</div>'+sr('s_pl','Places','Separate with commas','text',(S.places||['Pram','Bed','Mattress']).join(', '),'style="width:190px;text-align:left"')+'</div>'+
+    '<div class="setgrp"><div>Typical awake time by age (min)</div><div class="agegrid">'+
+      S.ageTable.map(function(r,i){return '<label class="'+(i===cur?'cur':'')+'">'+(r[0]?r[0]+'+ wks':'Newborn')+'<input id="s_age'+i+'" type="number" inputmode="numeric" value="'+r[1]+'"></label>'}).join('')+
+    '</div><div class="hint" style="text-align:left">A rough general guide used until his own data takes over. Highlighted = his age now.</div></div>'+
+    acts('saveSettingsUI()');
+  try{ var el=JSON.parse(localStorage.getItem('babylog_err')||'[]'); if(el.length) h+='<div style="margin-top:14px;font-size:11.5px;color:var(--muted);word-break:break-all"><b>Recent app errors</b> (send a screenshot to Claude)<br>'+el.map(esc).join('<br>')+'</div>'; }catch(x){}
+  openSheet(h);
+  $('s_design').onpick=function(v){ if(v==='Old') useOldDesign(); };
+}
+var WSET=null;
+function openWidgetSetup(renew){
+  var el=$('wset'); el.innerHTML='<div class="hint" style="text-align:left">Loading…</div>';
+  google.script.run.withSuccessHandler(function(w){ WSET=w; drawWidgetSetup(); })
+    .withFailureHandler(function(e){ el.innerHTML='<div class="err">'+esc((e&&e.message)||'Could not load')+'</div>'; }).getWidgetKey(!!renew);
+}
+function drawWidgetSetup(){
+  var w=WSET, el=$('wset'), inp='width:100%;font:inherit;font-size:14px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin-top:4px';
+  el.innerHTML='<div style="font-size:13px;color:var(--muted);margin:6px 0">1. Paste the widget link (Deploy → New deployment, “Execute as: Me”, “Anyone”). You only do this once.</div>'+
+    '<input id="w_link" style="'+inp+'" placeholder="https://script.google.com/macros/s/…/exec" value="'+esc(w.link)+'">'+
+    '<div style="font-size:13px;color:var(--muted);margin:10px 0 0">The app link (opens when you tap the widget):</div>'+
+    '<input id="w_app" style="'+inp+'" value="'+esc(w.appLink)+'">'+
+    '<button onclick="saveWidgetLinksUI()" style="margin-top:8px;border:0;border-radius:10px;padding:9px 12px;font:inherit;font-size:14px;font-weight:700;background:var(--bg);color:var(--ink)">Save links</button>'+
+    '<div style="font-size:13px;color:var(--muted);margin:14px 0 6px">2. On each iPhone: tap the button, then paste into a new script in Scriptable.</div>'+
+    '<button onclick="copyWidgetScript()" style="width:100%;border:0;border-radius:12px;padding:13px;font:inherit;font-size:16px;font-weight:700;background:var(--ink);color:var(--card)"'+(w.link?'':' disabled')+'>Copy widget script</button>'+
+    (w.link?'':'<div class="hint" style="text-align:left">Save the widget link first.</div>')+
+    '<div id="wcopy"></div>'+
+    (w.link?appLinkBlock(w):'')+
+    '<button onclick="if(confirm(\'Make a new key? Widgets stop working until you copy the script again.\'))openWidgetSetup(true)" style="margin-top:10px;border:0;background:none;font:inherit;font-size:13px;color:var(--bad);font-weight:700;padding:6px 0">Lost a phone? Make a new key</button>';
+}
+// the home-screen app (hosted outside Google): one link per phone sets it up
+var PWA_URL='https://mgbundgaard.github.io/babylog/';
+function setupLink(w){ return PWA_URL+'#u='+encodeURIComponent(w.link)+'&k='+encodeURIComponent(w.key); }
+function appLinkBlock(w){
+  if(window.PWA) return '<div style="font-size:13px;color:var(--muted);margin:16px 0 6px">Set up the app on the other iPhone: send this link and open it in Safari there.</div>'+
+    '<button onclick="copyText(setupLink(WSET),\'Setup link copied\')" style="width:100%;border:0;border-radius:12px;padding:12px;font:inherit;font-size:15px;font-weight:700;background:var(--bg);color:var(--ink)">Copy setup link</button>';
+  if(!PWA_URL) return '';
+  return '<div style="font-size:13px;color:var(--muted);margin:16px 0 6px">New: the faster home-screen app. Open this on each iPhone in Safari, then Share → Add to Home Screen.</div>'+
+    '<a href="'+esc(setupLink(w))+'" target="_blank" style="display:block;text-align:center;text-decoration:none;border-radius:12px;padding:12px;font-size:15px;font-weight:700;background:var(--sleep);color:#fff">Open the new app</a>'+
+    '<button onclick="copyText(setupLink(WSET),\'Setup link copied\')" style="width:100%;margin-top:6px;border:0;border-radius:12px;padding:10px;font:inherit;font-size:14px;font-weight:700;background:var(--bg);color:var(--ink)">Copy link</button>';
+}
+function copyText(t,msg){
+  function fb(){ var ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.focus(); ta.select();
+    try{document.execCommand('copy'); toast(msg)}catch(e){prompt('Copy this',t)} document.body.removeChild(ta); }
+  try{ if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function(){toast(msg)},fb); else fb(); }catch(e){ fb(); }
+}
+function saveWidgetLinksUI(){
+  var l=$('w_link').value.trim(), a=$('w_app').value.trim();
+  google.script.run.withSuccessHandler(function(w){ WSET=w; drawWidgetSetup(); toast('Links saved'); })
+    .withFailureHandler(function(e){ toast((e&&e.message)||'Could not save'); }).saveWidgetLinks(l,a);
+}
+function widgetScriptText(){
+  var src=$('wsrc').textContent, q=function(v){return JSON.stringify(String(v||''))};
+  return src.replace('"PASTE THE WIDGET LINK HERE"',q(WSET.link)).replace('"PASTE THE KEY FROM THE APP"',q(WSET.key)).replace('"PASTE YOUR NORMAL APP LINK"',q(WSET.appLink)).replace(/^\s+/,'');
+}
+function copyWidgetScript(){
+  var txt=widgetScriptText(), box=$('wcopy');
+  function manual(){ box.innerHTML='<div style="font-size:13px;color:var(--muted);margin:10px 0 4px">Copying didn\'t work here – tap in the box, choose <b>Select All</b>, then <b>Copy</b>:</div>'+
+      '<textarea id="wta" readonly style="width:100%;height:120px;font:12px ui-monospace,Menlo,monospace;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px"></textarea>';
+    $('wta').value=txt; }
+  try{ navigator.clipboard.writeText(txt).then(function(){ toast('Widget script copied ✓'); box.innerHTML='<div class="hint" style="text-align:left">Copied. Now open Scriptable → + → paste.</div>'; }, manual); }catch(e){ manual(); }
+}
+function saveSettingsUI(){
+  var S=DATA.settings, v=function(id){return $(id).value};
+  var n={birth:v('s_birth'),nightStart:v('s_ns'),nightEnd:v('s_ne'),groupMin:+v('s_gm'),feedAmber:+v('s_fa'),feedRed:+v('s_fr'),
+    windDown:+v('s_wd'),shortNap:+v('s_sn'),shortNapCut:S.shortNapCut,morningPct:+v('s_mp')/100,trustN:+v('s_tn'),vitOn:$('s_von').getAttribute('data-v')!=='Off',vitTime:v('s_vt')||'10:00',places:v('s_pl').split(',').map(function(x){return x.trim()}).filter(Boolean),
+    ageTable:S.ageTable.map(function(r,i){return [r[0],+v('s_age'+i)]})};
+  if(!n.birth||!n.nightStart||!n.nightEnd){sheetErr('Fill in all fields');return}
+  var nums=['s_gm','s_fa','s_fr','s_wd','s_sn','s_mp','s_tn'].concat(S.ageTable.map(function(r,i){return 's_age'+i}));
+  for(var ni=0;ni<nums.length;ni++){ var raw=v(nums[ni]).trim(), x=+raw; if(raw===''||!isFinite(x)||x<0||(nums[ni]!=='s_wd'&&x<=0)){ sheetErr('Fill in all the numbers (empty or 0 is not allowed)'); $(nums[ni]).focus(); return; } }
+  if(n.feedRed<n.feedAmber){ sheetErr('"Red after" should be later than "Amber after"'); return; }
+  var hy=v('s_hy').trim(); if(/^[a-f0-9]{20,40}$/i.test(hy)) hy='https://webhook.homey.app/'+hy; hy=hy.replace(/\/+$/,'');
+  if(hy&&!/^https:\/\/webhook\.homey\.app\/[\w-]+$/.test(hy)){ sheetErr('Homey: paste your Homey ID or https://webhook.homey.app/<ID>'); return; }
+  var sb=$('saveBtn'); sb.disabled=true; sb.textContent='Saving…';
+  google.script.run.withSuccessHandler(function(d){ apply(d);
+      if(hy!==(DATA.homey||'')) google.script.run.withSuccessHandler(function(d2){ apply(d2); closeSheet(); toast(hy?'Saved – a test event was sent to Homey':'Settings saved'); })
+        .withFailureHandler(function(e){ sb.disabled=false; sb.textContent='Save'; sheetErr('Homey: '+((e&&e.message)||'could not save')); }).saveHomey(hy);
+      else { closeSheet(); toast('Settings saved'); } })
+    .withFailureHandler(function(e){sb.disabled=false;sb.textContent='Save';sheetErr((e&&e.message)||'Could not save')}).saveSettings(n);
+}
+/* ===== toast (same as the old app) ===== */
+var tt; function toast(t,ms,html){ var el=$('toast'); if(html)el.innerHTML=t; else el.textContent=t; el.classList.add('on'); clearTimeout(tt); tt=setTimeout(function(){el.classList.remove('on')},ms||2200); }
+
+var IC={
+  moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 13.3A8.5 8.5 0 1 1 10.7 3.5a6.6 6.6 0 0 0 9.8 9.8z"/></svg>',
+  sun:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.1M12 19.3v2.1M4.7 4.7l1.5 1.5M17.8 17.8l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.7 19.3l1.5-1.5M17.8 6.2l1.5-1.5"/></svg>',
+  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+  more:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  drop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c3 3.6 6 7.1 6 10.5a6 6 0 0 1-12 0c0-3.4 3-6.9 6-10.5z"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  undo:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>',
+  chev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
+  today:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg>',
+  hist:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>',
+  ins:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20v-8M11 20V5M17 20v-5M21.5 20h-19"/></svg>'
+};
+
+/* ======================================================================
+   New design: one living screen. The numbers come from the same
+   functions as the old app (above), so both designs always agree.
+   ====================================================================== */
+// only touch the page when something changed (no flicker, and a button is never swapped out under a finger)
+function setHTML(el,h){ if(typeof el==='string') el=$(el); if(el&&el.__h!==h){ el.innerHTML=h; el.__h=h; return true; } return false; }
+function fitBottom(){ var b=$('bottom'); if(b) document.documentElement.style.setProperty('--bottom',(b.offsetHeight)+'px'); }
+window.addEventListener('resize',function(){ fitBottom(); starsSize(); });
+function nextSideOf(lf){ return lf&&lf.first==='Left'?'Right':lf&&lf.first==='Right'?'Left':''; }
+function rel(ms){ return ms>=0?'in '+dur(ms,true):dur(-ms,true)+' ago'; }
+
+function render(){
+  if(!M) return; var n=now();
+  renderSky(n); renderTop(n); renderHero(n); renderNotices(n); renderFeed(n); renderDock(n); renderRiver(n);
+  var mu=$('mUndo'); if(mu&&M.lastEntry&&!mu.classList.contains('arm')) mu.querySelector('small').textContent=label(M.lastEntry)+' at '+hm(M.lastEntry.t)+(M.lastEntry.row?'':' · not saved yet');
+  if($('pSum')&&$('sheet').classList.contains('on')) renderPatterns2(n);
+}
+
+/* ---------- the sky follows him ---------- */
+var SKY='';
+function renderSky(n){
+  var k=M.state==='Asleep'?(M.curKind(n)==='Night'?'sky-night':'sky-nap'):(M.state==='Awake'&&M.kindNow==='Night'?'sky-night':'sky-day');
+  if(k===SKY) return; SKY=k; var h=document.documentElement;
+  ['sky-day','sky-nap','sky-night'].forEach(function(c){ h.classList.toggle(c,c===k); }); starsKick();
+}
+var STARS=[], STAR_T=null;
+function starsSize(){ var c=$('stars'); if(!c) return; var d=Math.min(2,window.devicePixelRatio||1); c.width=innerWidth*d; c.height=innerHeight*d; c.__d=d;
+  STARS=[]; for(var i=0;i<85;i++) STARS.push({x:Math.random(),y:Math.pow(Math.random(),1.4)*.8,r:(Math.random()*1.1+.35)*d,p:Math.random()*6.3,s:.4+Math.random()*1.4}); }
+function starsOn(){ return !document.hidden&&(SKY!=='sky-day'||NIGHT_ON)&&!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches); }
+function starsKick(){ if(!STAR_T&&starsOn()) starsLoop(); }
+function starsLoop(){
+  STAR_T=null; var c=$('stars'); if(!c||!starsOn()) return; if(!STARS.length) starsSize();
+  var x=c.getContext('2d'), t=Date.now()/1000, col=getComputedStyle(document.documentElement).getPropertyValue('--star').trim()||'#fff';
+  x.clearRect(0,0,c.width,c.height); x.fillStyle=col;
+  STARS.forEach(function(s){ x.globalAlpha=.25+.75*(.5+.5*Math.sin(s.p+t*s.s)); x.beginPath(); x.arc(s.x*c.width,s.y*c.height,s.r,0,6.283); x.fill(); });
+  STAR_T=setTimeout(starsLoop,90);
+}
+document.addEventListener('visibilitychange',starsKick);
+
+/* ---------- top ---------- */
+function renderTop(n){
+  var S=M.S, d=new Date(n), aw=Math.floor((n-parseLocal(S.birth+'T00:00:00'))/(7*DAY));
+  $('hdDay').textContent=d.toLocaleDateString('en-GB',{weekday:'long'});
+  $('hdK').textContent=d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+(aw>=0?' · '+aw+' weeks ·':' ·');
+}
+
+/* ---------- hero: what is happening right now ---------- */
+function clockHtml(ms){ if(ms<0) ms=0; var s=Math.floor(ms/1000), h=Math.floor(s/3600), m=Math.floor(s/60)%60, sec=s%60;
+  return (h?h+'<span class="u">h</span>'+pad(m):m)+'<span class="u">m</span><span class="sec">'+pad(sec)+'</span>'; }
+function tick(){ var el=$('hClock'); if(!M||!el) return; if(M.since&&M.state) el.innerHTML=clockHtml(now()-M.since); }
+setInterval(tick,1000);
+function renderHero(n){
+  var S=M.S, st=M.state, plan=planNaps(n), mp=missedPress(n), us=v3Usual(n), H={ic:IC.moon,cls:'',lab:'No sleep logged yet',line:'Tap “Fell asleep” when he sleeps.',tone:''}, P=null;
+  if(st==='Asleep'){ var night=M.curKind(n)==='Night', place=M.sinceEv&&M.sinceEv.place;
+    H.cls='asleep'; H.lab=night?'Asleep for the night':'Napping'+(place?' · '+esc(place):'');
+    if(night){ if(us&&us.up!=null){ var up=startOfDay(n)+us.up*MIN; if(up<n-12*HOUR)up+=DAY; if(up>n+12*HOUR)up-=DAY;
+        H.line='Usually up around <b>'+fmtTod(us.up)+'</b> <span class="rel">· '+rel(up-n)+'</span>'; if(up>M.since) P={a:M.since,b:up,bl:'up ~'+fmtTod(us.up)}; } else H.line='Sleep well.'; }
+    else if(mp){ H.line='Still asleep? Check the note below.'; H.tone='warn'; }
+    else if(plan[0]&&plan[0].wake){ H.line='Likely awake around <b>'+hm(plan[0].e)+'</b> <span class="rel">· '+rel(plan[0].e-n)+'</span>'; P={a:M.since,b:plan[0].e,bl:'~'+hm(plan[0].e)}; }
+  } else if(st==='Awake'){
+    H.ic=IC.sun; H.cls='awake'; H.lab=M.kindNow==='Night'?'Awake in the night':M.kindNow==='Evening'?'Awake in the evening':'Awake';
+    if(mp){ H.line='Not logged? Check the note below.'; H.tone='warn'; }
+    else if(M.kindNow==='Night'||M.kindNow==='Evening') H.line='Back to sleep after the feed.';
+    else if(M.nextSleep){ var dn=M.nextSleep-n, wd=M.nextSleep-S.windDown*MIN, what=M.isBedtime?'Bedtime':'Next nap';
+      H.tone=n>=M.nextSleep+15*MIN?'bad':n>=wd?'warn':'';
+      H.line=dn>0?(n>=wd?'Wind down · ':'')+what+' around <b>'+hm(M.nextSleep)+'</b> <span class="rel">· in '+dur(dn,true)+'</span>'
+                 :what+' was due <b>'+hm(M.nextSleep)+'</b> <span class="rel">· '+dur(-dn,true)+' ago</span>';
+      P={a:M.since,b:M.nextSleep,bl:(M.isBedtime?'bed ~':'nap ~')+hm(M.nextSleep)}; }
+  }
+  var lab='<span class="hi">'+H.ic+'</span>'+H.lab;
+  var st0=$('hState'); st0.className='h-state '+H.cls; setHTML(st0,lab);
+  if(st&&M.since){ $('hSince').textContent='since '+hm(M.since)+(n-M.since>=DAY?' ('+dayName(M.since).toLowerCase()+')':''); tick(); }
+  else { $('hClock').innerHTML='–'; $('hSince').textContent=''; }
+  var hl=$('hLine'); hl.className='h-line'+(H.tone?' '+H.tone:''); setHTML(hl,H.line);
+  setHTML('hProg',P?progHtml(n,P.a,P.b,hm(P.a),P.bl,H.tone):'');
+}
+function progHtml(n,a,b,la,lb,tone){ var p=Math.max(0,Math.min(1,(n-a)/Math.max(MIN,b-a)));
+  return '<div class="prog'+(tone?' '+tone:'')+'" role="progressbar" aria-valuenow="'+Math.round(p*100)+'"><i style="width:'+(p*100).toFixed(1)+'%"></i></div><div class="prog-l"><span>'+la+'</span><span>'+lb+'</span></div>'; }
+
+/* ---------- notices: a forgotten press, where the nap was ---------- */
+function renderNotices(n){
+  var S=M.S, mp=missedPress(n);
+  setHTML('missAsk',mp?'<div class="notice warn"><div class="n-t">'+mp.q+'</div><div class="n-s">'+(mp.kind==='Asleep'?'Best guess: asleep at ':'Best guess: awake at ')+'<b>'+hm(mp.t)+'</b>'+(mp.why?' ('+mp.why+')':'')+'</div>'+
+    '<div class="n-b"><button class="pri" onclick="missFix()">Add '+hm(mp.t)+'</button><button onclick="missPick()">Other time</button><button class="skip" onclick="missNo()">It’s right</button></div></div>':'');
+  var ls=M.sleeps[M.sleeps.length-1], pa=$('placeAsk');
+  if(M.state==='Awake'&&ls&&ls.kind==='Nap'&&!ls.place&&n-ls.end<3*HOUR&&!PLACE_SKIP[ls.start]&&ls.a&&ls.a.row&&Date.now()-FRESH<3*60000){
+    pa.hidden=false; setHTML(pa,'<div class="n-t">Where was the '+hm(ls.start)+' nap?</div><div class="n-s">Shows which places give the longest naps.</div><div class="n-b">'+
+      S.places.map(function(p){return '<button onclick="tagPlace(\''+esc(p).replace(/'/g,'')+'\')">'+esc(p)+'</button>'}).join('')+'<button class="skip" onclick="skipPlace()">Skip</button></div>');
+  } else pa.hidden=true;
+}
+
+/* ---------- feeding ---------- */
+function renderFeed(n){
+  var S=M.S, lf=M.feeds[M.feeds.length-1], nf=lf?nextFeedAt(lf,n):null, side=nextSideOf(lf), tone='', h;
+  if(!lf) h='<div class="fp-lab"><i></i>Feeding</div><div class="fp-sub" style="margin-top:6px">No feeds logged yet – tap Left or Right below.</div>';
+  else {
+    var r='';
+    if(nf){ var df=nf.t-n; tone=df<=-20*MIN?'bad':df<=2*MIN?'warn':df<=30*MIN?'soon':'';
+      r='<div class="fp-r"><div class="fp-lab">Next'+(nf.afterNap?' · after nap':'')+'</div><div class="fp-t">'+(Math.abs(df)<=2*MIN?'Now':'~'+hm(nf.t))+'</div><div class="fp-rel">'+(df>2*MIN?'in '+dur(df,true):df<-2*MIN?dur(-df,true)+' late':'due')+'</div></div>'; }
+    h='<div class="fp-top"><div><div class="fp-lab"><i></i>Last feed</div><div class="fp-big">'+bigDur(n-lf.end).replace(/<small>/g,'<small>').replace(/<\/small> /,'</small>')+'<small>ago</small></div>'+
+      '<div class="fp-sub">'+hm(lf.start)+(lf.side?' · '+(lf.side==='Both'?'both sides':lf.side.toLowerCase()+' side'):'')+'</div></div>'+r+'</div>'+
+      (nf?progHtml(n,lf.start,nf.t,hm(lf.start),'~'+hm(nf.t),tone==='soon'?'':tone).replace('prog-l"','prog-l" style="display:none"'):'')+
+      (side?'<div class="side"><span class="pill">'+side.charAt(0)+'</span>'+side+' side next</div>':'');
+  }
+  if(S.vitOn!==false&&!NIGHT_ON){ var td=vitToday(n), late=!td.length&&minsOfDay(n)>=toMin(S.vitTime||'10:00');
+    h+=td.length?'<div class="vitr" onclick="vitTap()" role="button"><span class="vi">'+IC.check+'</span><span class="vt">Vitamin D<span>Given at '+hm(td[0].t)+' · tap to change</span></span></div>'
+      :'<div class="vitr'+(late?' late':'')+'"><span class="vi">'+IC.drop+'</span><span class="vt">Vitamin D<span>'+(late?'Not given yet · past '+(S.vitTime||'10:00'):'Not given yet today')+'</span></span><button class="give" onclick="act(\'Vitamin D\',this)">Given</button></div>'; }
+  var fp=$('feedp'); fp.className='feedp glass'+(tone?' '+tone:''); setHTML(fp,h);
+  $('app').classList.toggle('due',tone==='warn'||tone==='bad');
+}
+
+/* ---------- the buttons ---------- */
+function renderDock(n){
+  var lf=M.feeds[M.feeds.length-1], side=nextSideOf(lf), asleep=M.state==='Asleep', mp=missedPress(n);
+  var sub=mp?'check the note':asleep?'since '+hm(M.since):(M.nextSleep&&M.kindNow!=='Night'&&M.kindNow!=='Evening'?(M.isBedtime?'bed ~':'nap ~')+hm(M.nextSleep):'when he sleeps');
+  function F(sd){ var on=side===sd; return '<button class="ab feed'+(on?' on':'')+'" onclick="act(\''+sd+'\',this)" aria-label="Feed, '+sd.toLowerCase()+' side'+(on?' (next side)':'')+'"><b>'+sd+'</b><small>'+(on?'next side':'feed')+'</small></button>'; }
+  setHTML('dock',F('Left')+F('Right')+
+    '<button class="ab sleep" onclick="act(\'sleep\',this)">'+(asleep?IC.sun:IC.moon)+'<span class="dtx"><b>'+(asleep?'Woke up':'Fell asleep')+'</b><small>'+sub+'</small></span></button>'+
+    '<button class="ab more" onclick="openMore()" aria-label="More: earlier entries, undo, vitamin D, summary">'+IC.more+'</button>');
+}
+// a tap: save it, and a check mark rises from the button
+function act(k,el){ var q=QUEUE.length; if(k==='sleep') toggleSleep(); else log(k); if(QUEUE.length>q&&el) pop(el); }
+function pop(el){ try{ var r=el.getBoundingClientRect(), p=document.createElement('div'); p.className='pop'; p.innerHTML=IC.check;
+  p.style.left=(r.left+r.width/2)+'px'; p.style.top=(r.top+r.height/2)+'px'; document.body.appendChild(p); setTimeout(function(){ p.remove(); },1000); }catch(e){} }
+
+/* ---------- the river: coming up, now, and every day before ---------- */
+var DAYS=3, SEEN=null, LISTS={};
+function openFrom(list,i){ ITEMS=LISTS[list]||[]; openItem(i); }
+function strip(d0,d1,n,plan){
+  var span=d1-d0, pc=function(t){return Math.max(0,Math.min(100,(t-d0)/span*100))}, r='';
+  [6,12,18].forEach(function(hh){ var g=new Date(d0); g.setHours(hh,0,0,0); r+='<i class="g" style="left:'+pc(g.getTime()).toFixed(2)+'%"></i>'; });
+  allSleeps(n).forEach(function(x){ if(x.end>d0&&x.start<d1) r+='<i class="s'+(x.kind==='Nap'?' nap':'')+'" style="left:'+pc(x.start).toFixed(2)+'%;width:'+Math.max(.8,pc(Math.min(x.end,d1))-pc(x.start)).toFixed(2)+'%"></i>'; });
+  (plan||[]).forEach(function(p){ var a=p.wake?n:p.t, e=Math.min(p.e,d1); if(e>a) r+='<i class="p" style="left:'+pc(a).toFixed(2)+'%;width:'+Math.max(.8,pc(e)-pc(a)).toFixed(2)+'%"></i>'; });
+  M.feeds.forEach(function(f){ if(f.start>=d0&&f.start<d1) r+='<i class="f" style="left:'+pc(f.start).toFixed(2)+'%"></i>'; });
+  if(n>=d0&&n<d1) r+='<i class="now" style="left:'+pc(n).toFixed(2)+'%"></i>';
+  return '<div class="strip">'+r+'</div><div class="strip-ax"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>';
+}
+function evHtml(o){ // o: cls, key, t, tm, title, sub, bar, tap, act
+  var inner='<span class="tm">'+o.tm+'</span><span class="ln"><span class="nd"></span></span><span class="bx"><b>'+o.title+'</b>'+(o.sub?'<span>'+o.sub+'</span>':'')+(o.bar?'<i class="dur" style="width:'+o.bar+'%;display:block"></i>':'')+(o.act||'')+'</span>';
+  var cls='ev '+o.cls+(SEEN&&o.key&&!SEEN[o.key]?' enter':'');
+  return o.tap!=null?'<button class="'+cls+'" onclick="openFrom(\'river\','+o.tap+')">'+inner+'</button>':'<div class="'+cls+'">'+inner+'</div>';
+}
+function renderRiver(n){
+  var d0=startOfDay(n), nights={}, items=[], h='', keys={};
+  nightsList().forEach(function(x){ nights[x.start]=x; });
+  var first=n; M.feeds.forEach(function(f){first=Math.min(first,f.start)}); M.sleeps.forEach(function(s){first=Math.min(first,s.start)});
+  var maxDays=Math.max(1,Math.round((d0-startOfDay(first))/DAY)+1);
+  var sl=allSleeps(n);
+  function sleepEv(x){ var live=!x.b, k=x.kind==='Night'?'Night':'Nap', d=x.end-x.start, pl=x.place||(x.a&&x.a.place)||'', ng=nights[x.start];
+    var w=M.wakes.filter(function(w){return w.end===x.start})[0], parts=[];
+    parts.push(live?'since '+hm(x.start):hm(x.start)+'–'+hm(x.end)+(startOfDay(x.end)!==startOfDay(x.start)?' ('+dayName(x.end).toLowerCase()+')':''));
+    if(pl) parts.push(esc(pl)); if(ng&&!live) parts.push(ng.feeds+' feed'+(ng.feeds===1?'':'s')+' · longest '+dur(ng.stretch,true));
+    if(w&&w.dur>=20*MIN&&w.kind!=='Night') parts.push('after '+dur(w.dur,true)+' awake');
+    if(x.mid&&x.mid.length&&!ng) parts.push('woke briefly');
+    return {cls:(k==='Night'?'sleep':'nap')+(live?' live':''),key:'s'+x.start,t:x.start,tm:hm(x.start),title:(live?(k==='Night'?'Asleep now':'Napping now'):(k==='Night'?(x.bed?'Bedtime':'Night sleep'):'Nap'))+' · '+dur(d,true),
+      sub:parts.join(' · '),bar:Math.max(4,Math.min(100,d/(k==='Night'?12*HOUR:3*HOUR)*100)).toFixed(0),ref:{t:x.start,kind:'sleep',ref:x}}; }
+  function feedEv(f){ var gap=f.interval&&f.interval<12*HOUR;
+    return {cls:'feed',key:'f'+f.start,t:f.start,tm:hm(f.start),title:'Feed'+(f.side?' · '+(f.side==='Both'?'both sides':f.side):''),
+      sub:(gap?dur(f.interval,true)+' after the last':'')+(f.presses>1?(gap?' · ':'')+f.presses+' presses':''),ref:{t:f.start,kind:'feed',ref:f}}; }
+  function vitEv(v){ return {cls:'vit',key:'v'+v.t,t:v.t,tm:hm(v.t),title:'Vitamin D',sub:'given',ref:{t:v.t,kind:'vit',ref:v}}; }
+  for(var i=0;i<Math.min(DAYS,maxDays);i++){
+    var aD=new Date(d0); aD.setDate(aD.getDate()-i); var a=aD.getTime(), b=dayEnd(a);
+    var evs=[]; M.feeds.forEach(function(f){ if(f.start>=a&&f.start<b) evs.push(feedEv(f)); });
+    sl.forEach(function(x){ if(x.start>=a&&x.start<b) evs.push(sleepEv(x)); });
+    M.vits.forEach(function(v){ if(v.t>=a&&v.t<b) evs.push(vitEv(v)); });
+    evs.sort(function(x,y){return y.t-x.t});
+    var tot=sl.reduce(function(acc,x){return acc+Math.max(0,Math.min(x.end,b,n)-Math.max(x.start,a))},0), nf=M.feeds.filter(function(f){return f.start>=a&&f.start<b}).length,
+        nn=M.sleeps.filter(function(x){return isNap(x)&&x.start>=a&&x.start<b}).length;
+    var title=i===0?'Today':i===1?'Yesterday':aD.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
+    h+='<div class="rv-h"><b>'+title+'</b><span>'+(tot?dur(tot,true)+' sleep · ':'')+nf+' feed'+(nf===1?'':'s')+' · '+nn+' nap'+(nn===1?'':'s')+'</span></div>';
+    if(i===0){
+      var plan=planNaps(n), lf=M.feeds[M.feeds.length-1], nf2=lf?nextFeedAt(lf,n):null, up=[];
+      h+=strip(a,b,n,plan);
+      if(nf2&&nf2.t>n-2*MIN&&nf2.t<b){ var sd=nextSideOf(lf); up.push({cls:'feed ghost',t:Math.max(nf2.t,n),tm:'~'+hm(nf2.t),title:'Feed'+(sd?' · '+sd+' side':''),sub:nf2.afterNap?'after the nap':(nf2.t>n?'in '+dur(nf2.t-n,true):'due now')}); }
+      plan.forEach(function(p){ if(p.wake) up.push({cls:'nap ghost',t:p.e,tm:'~'+hm(p.e),title:'Wakes up',sub:'in '+dur(p.e-n,true)});
+        else if(p.bed){ if(p.t<b) up.push({cls:'sleep ghost',t:p.t,tm:'~'+hm(p.t),title:'Bedtime',sub:p.t>n?'in '+dur(p.t-n,true):'now'}); }
+        else if(p.t<b) up.push({cls:'nap ghost',t:p.t,tm:'~'+hm(p.t),title:(p.next?'Next nap':'Nap')+' · ~'+dur(p.e-p.t,true),sub:p.t>n?'in '+dur(p.t-n,true):'now'}); });
+      up.sort(function(x,y){return x.t-y.t}); up=up.slice(0,4).reverse();
+      up.forEach(function(o){ h+=evHtml(o); });
+      h+='<div class="nowmark"><span class="tm">NOW</span><span class="ln"></span></div>';
+    } else h+=strip(a,b,n,null);
+    evs.forEach(function(o){ o.tap=items.length; items.push(o.ref); keys[o.key]=1; h+=evHtml(o); });
+    if(!evs.length) h+='<div class="empty">Nothing logged'+(i===0?' yet today':' this day')+'.</div>';
+  }
+  if(DAYS<maxDays) h+='<button class="more-days" onclick="DAYS+=7;render()">Show earlier days</button>';
+  LISTS.river=items;
+  setHTML('river',h); SEEN=keys;
+}
+
+/* ---------- More ---------- */
+function mi(ic,t,sub,fn,cls,id){ return '<button class="mi'+(cls?' '+cls:'')+'"'+(id?' id="'+id+'"':'')+' onclick="'+fn+'"><span class="ico">'+ic+'</span><span class="tx"><b>'+t+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</span></button>'; }
+function openMore(){
+  if(!M) return; var le=M.lastEntry, n=now(), td=vitToday(n);
+  openSheet('<h3>More</h3>'+
+    '<div class="menu">'+mi(IC.plus,'Add an earlier feed','Forgot to press Left or Right',"openEarlier('feed')")+
+      mi(IC.moon,'Add an earlier sleep','Fell asleep, woke up, or a whole nap',"openEarlier('sleep')")+
+      (le?mi(IC.undo,'Undo the last entry',label(le)+' at '+hm(le.t)+(le.row?'':' · not saved yet'),'undoFromMenu()','danger','mUndo'):'')+'</div>'+
+    '<div class="menu">'+(M.S.vitOn!==false?mi(IC.drop,'Vitamin D',td.length?'Given at '+hm(td[0].t)+' · tap to change':'Not given yet · tap when given','closeSheet();vitTap()'):'')+
+      mi(IC.ins,'Patterns','How his days and nights are changing','openInsights()')+
+      mi(IC.doc,'Summary for the health nurse','Share as text or save as PDF','openSummary(7)')+
+      mi(IC.moon,'Night mode',NIGHT_ON?'On · red and dim, the screen stays on':'Off · comes on by itself 21–06','closeSheet();toggleNight()')+
+      mi(IC.gear,'Settings','','openSettings()')+'</div>');
+}
+function undoFromMenu(){
+  var armed=undoArmed>now(); undoLast();
+  if(armed&&!(undoArmed>now())){ closeSheet(); return; }   // it ran
+  var el=$('mUndo'), le=M&&M.lastEntry; if(!el||!le) return;
+  el.classList.add('arm'); el.querySelector('b').textContent='Tap again to undo'; el.querySelector('small').textContent=label(le)+' at '+hm(le.t);
+  setTimeout(function(){ var e2=$('mUndo'); if(!(undoArmed>now())&&e2){ e2.classList.remove('arm'); e2.querySelector('b').textContent='Undo the last entry'; render(); } },8200);
+}
+function openInsights(){
+  if(!M) return;
+  openSheet('<h3>Patterns</h3><div class="sh-sub">From his own log, the last weeks</div>'+
+    '<div class="menu">'+mi(IC.doc,'Summary for the health nurse','Share as text or save as PDF','openSummary(7)')+'</div>'+
+    ['pSum','pDay','pNight','pFeed','pWeeks','pHelp'].map(function(id){return '<div class="card" id="'+id+'"></div>'}).join(''));
+  renderPatterns2(now());
+}
+
+/* ---------- which design this phone uses ---------- */
+function useOldDesign(){ try{ localStorage.removeItem('babylog_design'); }catch(e){} location.replace('../'); }
+// night mode on/off: redraw at once (sky, stars, vitamin row)
+var _toggleNight=toggleNight; toggleNight=function(){ _toggleNight(); render(); starsKick(); };
+
+/* ---------- start ---------- */
+$('moonBtn').innerHTML=IC.moon; $('gearBtn').innerHTML=IC.gear; $('insBtn').innerHTML=IC.ins;
+document.addEventListener('touchstart',function(){},{passive:true});
+if(window.ResizeObserver) new ResizeObserver(fitBottom).observe($('bottom'));
+fitBottom(); starsSize();
+refresh();
+applyNight();
+setInterval(render,15000);
+setInterval(refresh,60000);
+document.addEventListener('visibilitychange',function(){ if(!document.hidden) refresh(); });
+window.addEventListener('online',function(){ refresh(); });
+</script>
+<script>
+/* Home-screen version: open instantly with the last data, then update */
+(function(){
+  var CA='babylog_cache', _apply=apply;
+  apply=function(d){ _apply(d); try{ localStorage.setItem(CA,JSON.stringify({d:d,skew:skew})); }catch(e){} };
+  if(!DATA){ try{ var c=JSON.parse(localStorage.getItem(CA)||'null');
+    if(c&&c.d){ DATA=c.d; skew=c.skew||0; M=build(withQueue(DATA)); render(); setSync('busy','Updating…'); } }catch(e){} }
+  if(!PWA.cfg) showSetup();
+  else if(!navigator.standalone && /iPhone|iPad/.test(navigator.userAgent)){
+    var dismissed=false; try{ dismissed=!!localStorage.getItem('babylog_a2hs'); }catch(e){}
+    if(!dismissed){ var b=document.createElement('div'); b.id='a2hs';
+      b.innerHTML='Add it to your home screen: tap <b>Share</b> ⬆︎ then <b>Add to Home Screen</b>.<button aria-label="Close">×</button>';
+      b.querySelector('button').onclick=function(){ b.remove(); try{ localStorage.setItem('babylog_a2hs','1'); }catch(e){} };
+      document.body.appendChild(b); } }
+  if('serviceWorker' in navigator){ navigator.serviceWorker.register('../sw.js').catch(function(){});
+    // a new version of this page was downloaded in the background: use it the next time the app is opened, or now if she taps
+    var upd=false;
+    navigator.serviceWorker.addEventListener('message',function(e){ if(!e.data||e.data.type!=='babylog-update'||upd||!/\/new\//.test(e.data.path||''))return; upd=true;
+      toast('<span class="tt">New version of the app</span><button onclick="location.reload()">Update</button>',8000,true); });
+    document.addEventListener('visibilitychange',function(){ if(document.hidden&&upd&&!flushing) location.reload(); }); }
+  // keep the last few errors so they can be looked at (Settings → bottom)
+  window.addEventListener('error',function(e){ try{ var l=JSON.parse(localStorage.getItem('babylog_err')||'[]'); l.push(new Date().toISOString().slice(0,16)+' new: '+(e.message||'')+' @'+(e.lineno||'')); localStorage.setItem('babylog_err',JSON.stringify(l.slice(-5))); }catch(x){} });
+})();
+</script>
+</body>
+</html>
