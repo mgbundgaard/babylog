@@ -2198,6 +2198,10 @@ function v3Tap(ev){ if(!V3DAY)return; var r=ev.currentTarget.getBoundingClientRe
   var s0=D.sl.filter(function(x){return t>=x.start-tol&&t<=x.end+tol})[0], f0=D.fd.filter(function(f){return Math.abs(f.start-t)<=tol})[0], p0=D.plan.filter(function(p){return t>=(p.wake?D.n:p.t)-tol&&t<=p.e+tol})[0];
   if(f0&&(ev.clientY-r.top)<14) msg='Feed '+hm(f0.start)+(f0.side?' · '+f0.side:'');
   else if(s0) msg=(s0.kind==='Night'?'Night sleep ':'Nap ')+hm(s0.start)+'–'+(s0.b===null?'now':hm(s0.end))+' · '+dur(s0.end-s0.start,true);
+  else if(t<=D.n+tol&&!(p0&&p0.wake)){ // awake: from the last sleep before the tap to the next one (or now)
+    var all=allSleeps(D.n), pv=null, nx=null; all.forEach(function(x){ if(x.end<=t&&(!pv||x.end>pv.end)) pv=x; if(x.start>=t&&(!nx||x.start<nx.start)) nx=x; });
+    var a=pv?pv.end:D.d0, b=nx?nx.start:D.n;
+    msg=(nx?'Awake ':'Awake since ')+hm(a)+(nx?'–'+hm(b):'')+' · '+dur(b-a,true); }
   else if(p0) msg=p0.bed?'Bedtime ~'+hm(p0.t):p0.wake?'Likely awake ~'+hm(p0.e):(p0.next?'Next nap ~':'Expected nap ~')+hm(p0.t);
   else if(f0) msg='Feed '+hm(f0.start)+(f0.side?' · '+f0.side:'');
   else if(D.nf&&Math.abs(D.nf.t-t)<=tol) msg='Next feed ~'+hm(D.nf.t);
