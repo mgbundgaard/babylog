@@ -106,7 +106,7 @@ html.night{
 [hidden]{display:none!important}
 html,body{margin:0;color:var(--ink);
   font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
-html{background:var(--sky2)} body{background:transparent}
+html{background:var(--bg)} body{background:transparent}
 button{font:inherit;color:inherit;cursor:pointer}
 svg{display:block}
 .num{font-variant-numeric:tabular-nums}
@@ -644,14 +644,14 @@ html.sky-day:not(.night) .acts-in,.acts-in{pointer-events:auto;position:relative
 
 /* upright: one screen, no scrolling. The dial takes whatever height is left. */
 @media (orientation:portrait){
-  html,body{height:100%;overflow:hidden;overscroll-behavior:none}
-  .app{height:100svh;display:flex;flex-direction:column;overflow:hidden;padding-bottom:calc(var(--bottom,150px) + 4px)}
+  html,body{overflow:hidden;overscroll-behavior:none}
+  .app{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;padding-bottom:calc(var(--bottom,150px) + 4px)}
   .app>*{flex:none}
   #today.dialsec{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin-top:4px}
   .dialbox{flex:1 1 auto;min-height:120px;container-type:size;display:flex;align-items:center;justify-content:center}
   .dialbox .dial{width:min(100cqw,100cqh,430px);margin:0}
   .readout{margin-top:12px}
-  .tl-msg{min-height:22px;margin-top:6px} .tl-msg:empty{display:flex}
+  .tl-msg{min-height:22px;margin-top:6px;padding:0 50px} .tl-msg:empty{display:flex}
   .turn{margin:6px 0 0}
 }
 @media (orientation:portrait) and (max-height:640px){ .turn{display:none} .readout{margin-top:6px} }
