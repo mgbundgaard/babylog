@@ -616,6 +616,10 @@ html.sky-day:not(.night) .acts-in,.acts-in{pointer-events:auto;position:relative
   .ab.feed{order:1} .ab.feed:nth-child(2){order:3} .ab.sleep{order:2}
   .ab.more{position:absolute;top:8px;left:calc(env(safe-area-inset-left) + 12px);right:auto;width:34px;height:34px}
 }
+
+.grab{position:relative}
+.grab::before{content:"";position:absolute;left:-90px;right:-90px;top:-12px;bottom:-14px}
+.sx{position:absolute;right:12px;top:8px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(127,127,127,.18);color:inherit;font-size:15px;line-height:34px;padding:0;text-align:center;z-index:2}
 </style>
 </head>
 <body>
@@ -641,7 +645,7 @@ html.sky-day:not(.night) .acts-in,.acts-in{pointer-events:auto;position:relative
 <div class="actions" id="bottom"><div class="acts-in" id="dock"></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="ov" id="ov" onclick="closeSheet()"></div>
-<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetBody"></div></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grab"></div><button class="sx" onclick="closeSheet()" aria-label="Close">✕</button><div id="sheetBody"></div></div>
 <script type="text/plain" id="wsrc">
 // Baby log – lock screen & home screen widget for Scriptable
 // ------------------------------------------------------------------
@@ -1927,6 +1931,17 @@ function seg(id,opts,val){return '<div class="seg" id="'+id+'" data-v="'+val+'">
 function pick(id,v){var el=$(id); el.setAttribute('data-v',v); Array.prototype.forEach.call(el.children,function(b){b.classList.toggle('on',b.textContent===v)}); if(el.onpick)el.onpick(v);}
 function openSheet(html){ $('sheetBody').innerHTML=html; $('ov').classList.add('on'); $('sheet').classList.add('on'); }
 function closeSheet(){ $('ov').classList.remove('on'); $('sheet').classList.remove('on'); }
+/* pull a sheet down to close it (from the handle, or anywhere when it is scrolled to the top); also a close button */
+(function(){ var sh=document.getElementById('sheet'); if(!sh) return; var y0=0, dy=0, t0=0, on=false;
+  sh.addEventListener('touchstart',function(e){ if(!sh.classList.contains('on')||e.touches.length!==1) return; var grab=e.target.closest&&e.target.closest('.grab,.sx');
+    if(!grab&&sh.scrollTop>0) return; on=true; y0=e.touches[0].clientY; dy=0; t0=Date.now(); },{passive:true});
+  sh.addEventListener('touchmove',function(e){ if(!on) return; dy=e.touches[0].clientY-y0; if(dy<=0){ dy=0; sh.style.transform=''; return; }
+    sh.style.transition='none'; sh.style.transform='translateY('+dy+'px)'; if(e.cancelable) e.preventDefault(); },{passive:false});
+  function end(){ if(!on) return; on=false; var v=dy/Math.max(1,Date.now()-t0); sh.style.transition=''; if(dy>110||(dy>40&&v>0.5)) closeSheet(); sh.style.transform=''; dy=0; }
+  sh.addEventListener('touchend',end); sh.addEventListener('touchcancel',end);
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&sh.classList.contains('on')) closeSheet(); });
+})();
+
 function sheetErr(t){var e=$('sheetErr'); if(e)e.textContent=t||'';}
 function acts(saveFn,saveTxt){return '<div class="err" id="sheetErr"></div><div class="acts"><button class="b-sec" onclick="closeSheet()">Cancel</button><button class="b-pri" id="saveBtn" onclick="'+saveFn+'">'+(saveTxt||'Save')+'</button></div>'}
 function delBtn(fn,txt){return '<button class="b-del" id="delBtn" onclick="armDel(this,\''+fn+'\')">'+txt+'</button>'}
