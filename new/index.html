@@ -620,6 +620,27 @@ html.sky-day:not(.night) .acts-in,.acts-in{pointer-events:auto;position:relative
 .grab{position:relative}
 .grab::before{content:"";position:absolute;left:-90px;right:-90px;top:-12px;bottom:-14px}
 .sx{position:absolute;right:12px;top:8px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(127,127,127,.18);color:inherit;font-size:15px;line-height:34px;padding:0;text-align:center;z-index:2}
+
+/* last feed and what comes next sit under the dial (upright); sideways they stay in the middle */
+.readout{display:grid;grid-template-columns:1fr 1fr;margin:20px 2px 0;text-align:left}
+.ro{min-width:0;padding-right:8px}
+.ro+.ro{border-left:1.5px solid var(--line);padding:0 0 0 18px}
+.ro span{display:flex;align-items:center;gap:7px;font:italic 500 14.5px var(--serif);color:var(--muted)}
+.ro span::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--feed);flex:none}
+.ro.sleep span::before{background:var(--sleep)}
+.ro b{display:block;font:800 clamp(29px,9.8vw,42px)/1.05 var(--num);letter-spacing:-.05em;margin-top:7px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ro b small{font-size:.4em;font-weight:700;color:var(--muted);letter-spacing:0;margin:0 3px 0 1px}
+.ro b small:last-child{margin-left:4px}
+.ro em{display:block;font:italic 500 15px var(--serif);color:var(--ink2);margin-top:2px}
+.ro.sleep em{font:700 16px var(--num);font-style:normal}
+.ro .nx{margin:12px 0 0;font:700 15px/1.25 var(--num);color:var(--ink)}
+.ro .nx.warn,.ro.warn b,.ro.warn em{color:var(--warn)} .ro .nx.bad,.ro.bad b,.ro.bad em{color:var(--bad)}
+@media (orientation:portrait){
+  .d-mid .c-cols,.d-mid .c-last{display:none}
+  .c-big{font-size:clamp(34px,17cqw,76px);margin:8px 0 0}
+  .c-st{font-size:clamp(12px,3.6cqw,15px)}
+}
+@media (orientation:landscape){ .readout{display:none} }
 </style>
 </head>
 <body>
@@ -2282,10 +2303,15 @@ function renderDial(n){
       '<div class="cc sleep'+(nsp&&nsp.tone?' '+nsp.tone:'')+'"><i></i><span>'+(nsp?nsp.lab:'Sleep')+'</span><b>'+(nsp?nsp.t:'–')+'</b><em>'+(nsp?nsp.rel:'')+'</em></div></div>'+
       (lf?'<div class="c-last">last feed '+bigPlain(n-lf.end)+' ago</div>':'');
   } else { var dd=new Date(d0); c='<div class="c-st">'+dd.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})+'</div><div class="c-big">'+(tot?bigDur(tot):'–')+'</div><div class="c-cols"><div class="cc feed"><i></i><span>Feeds</span><b>'+fd.length+'</b><em></em></div><div class="cc sleep"><i></i><span>Naps</span><b>'+nn+'</b><em></em></div></div>'; }
+  var ro='';
+  if(live){ var lf2=nfp.lf, nsp2=nextSleepPart(n), tn=(nfp.tone==='warn'||nfp.tone==='bad')?' '+nfp.tone:'',
+      nx=nfp.t==='Now'?'Feed due'+(nfp.rel.indexOf('late')>0?', '+nfp.rel:''):(nfp.t==='–'?'':'Next '+(nfp.nf&&nfp.nf.beforeBed?'before bed ':'')+nfp.t+', '+nfp.rel);
+    ro='<div class="readout"><div class="ro feed"><span>Last feed</span><b>'+(lf2?bigDur(n-lf2.end)+'<small>ago</small>':'–')+'</b><em>'+(lf2?hm(lf2.start)+(lf2.side?', '+(lf2.side==='Both'?'both sides':lf2.side.toLowerCase()):''):'no feeds yet')+'</em>'+(nx?'<p class="nx'+tn+'">'+nx+'</p>':'')+'</div>'+
+      '<div class="ro sleep'+(nsp2&&nsp2.tone?' '+nsp2.tone:'')+'"><span>'+(nsp2?nsp2.lab:'Sleep')+'</span><b>'+(nsp2?nsp2.t:'–')+'</b><em>'+(nsp2?nsp2.rel:'')+'</em></div></div>'; }
   var msg=$('tlMsg')?$('tlMsg').innerHTML:'';
   var back=live?'':'<button class="back" onclick="selDay(0)">Back to today</button>';
   var h='<div class="dial" onclick="dialTap(event)"><svg viewBox="0 0 440 440" role="img" aria-label="The day as a dial: sleep on the outer ring, feeds on the inner ring">'+
-    '<circle class="d-disc" cx="'+CX+'" cy="'+CY+'" r="196"/>'+night+'<circle class="d-track" cx="'+CX+'" cy="'+CY+'" r="'+R_SLEEP+'"/><circle class="d-ftrack" cx="'+CX+'" cy="'+CY+'" r="'+R_FEED+'"/>'+ticks+labs+p+s+f+hand+'</svg><div class="d-mid" id="dmid">'+c+'</div></div>'+
+    '<circle class="d-disc" cx="'+CX+'" cy="'+CY+'" r="196"/>'+night+'<circle class="d-track" cx="'+CX+'" cy="'+CY+'" r="'+R_SLEEP+'"/><circle class="d-ftrack" cx="'+CX+'" cy="'+CY+'" r="'+R_FEED+'"/>'+ticks+labs+p+s+f+hand+'</svg><div class="d-mid" id="dmid">'+c+'</div></div>'+ro+
     back+'<div class="tl-msg" id="tlMsg"></div>';
   if(setHTML('today',h)&&msg) $('tlMsg').innerHTML=msg;
   DIAL_DONE=1;
