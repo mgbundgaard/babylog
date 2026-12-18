@@ -853,6 +853,14 @@ function napLenFor(s,n,fallback,slept){
   return fallback;
 }
 function nextFeedAt(lf,n){
+  // feed, then bed: when the usual next feed lands right around bedtime, the feed moves to about half an hour before he goes down
+  // (in the last weeks the last feed before bed was a median 33 min ahead of it)
+  var o=nextFeedAt0(lf,n); if(!o||o.afterNap) return o;
+  if(M.state==='Awake'&&M.isBedtime&&M.nextSleep&&M.kindNow!=='Night'&&M.kindNow!=='Evening'){ var bed=M.nextSleep;
+    if(o.t>bed-75*MIN&&o.t<bed+30*MIN){ var t=Math.max(bed-30*MIN,lf.start+90*MIN,n); if(t<=bed-5*MIN) return {t:t,afterNap:false,beforeBed:true}; } }
+  return o;
+}
+function nextFeedAt0(lf,n){
   var g=nextFeedGap(lf.start,n); if(!g) return null;
   // still asleep at night after the usual gap: use the gaps that were at least this long
   if(M.state==='Asleep'&&M.curKind&&M.curKind(n)==='Night'&&lf.start+g<n){ var g2=nextFeedGap(lf.start,n,n-lf.start); if(g2&&lf.start+g2>n) g=g2; }
@@ -1708,6 +1716,14 @@ function napLenFor(s,n,fallback,slept){
   return fallback;
 }
 function nextFeedAt(lf,n){
+  // feed, then bed: when the usual next feed lands right around bedtime, the feed moves to about half an hour before he goes down
+  // (in the last weeks the last feed before bed was a median 33 min ahead of it)
+  var o=nextFeedAt0(lf,n); if(!o||o.afterNap) return o;
+  if(M.state==='Awake'&&M.isBedtime&&M.nextSleep&&M.kindNow!=='Night'&&M.kindNow!=='Evening'){ var bed=M.nextSleep;
+    if(o.t>bed-75*MIN&&o.t<bed+30*MIN){ var t=Math.max(bed-30*MIN,lf.start+90*MIN,n); if(t<=bed-5*MIN) return {t:t,afterNap:false,beforeBed:true}; } }
+  return o;
+}
+function nextFeedAt0(lf,n){
   var g=nextFeedGap(lf.start,n); if(!g) return null;
   // still asleep at night after the usual gap: use the gaps that were at least this long
   if(M.state==='Asleep'&&M.curKind&&M.curKind(n)==='Night'&&lf.start+g<n){ var g2=nextFeedGap(lf.start,n,n-lf.start); if(g2&&lf.start+g2>n) g=g2; }
@@ -2247,7 +2263,7 @@ function renderDial(n){
     else { stl='Sleep'; big='–'; }
     var lf=nfp.lf;
     c='<div class="c-st">'+stl+'</div><div class="c-big">'+big+'</div><div class="c-cols">'+
-      '<div class="cc feed'+(ftone==='warn'||ftone==='bad'?' '+ftone:'')+'"><i></i><span>'+(lf?'Feed':'Feed')+'</span><b>'+nfp.t+'</b><em>'+nfp.rel+'</em></div>'+
+      '<div class="cc feed'+(ftone==='warn'||ftone==='bad'?' '+ftone:'')+'"><i></i><span>'+(nfp.nf&&nfp.nf.beforeBed?'Feed before bed':'Feed')+'</span><b>'+nfp.t+'</b><em>'+nfp.rel+'</em></div>'+
       '<div class="cc sleep'+(nsp&&nsp.tone?' '+nsp.tone:'')+'"><i></i><span>'+(nsp?nsp.lab:'Sleep')+'</span><b>'+(nsp?nsp.t:'–')+'</b><em>'+(nsp?nsp.rel:'')+'</em></div></div>'+
       (lf?'<div class="c-last">last feed '+bigPlain(n-lf.end)+' ago</div>':'');
   } else { var dd=new Date(d0); c='<div class="c-st">'+dd.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})+'</div><div class="c-big">'+(tot?bigDur(tot):'–')+'</div><div class="c-cols"><div class="cc feed"><i></i><span>Feeds</span><b>'+fd.length+'</b><em></em></div><div class="cc sleep"><i></i><span>Naps</span><b>'+nn+'</b><em></em></div></div>'; }

@@ -797,6 +797,14 @@ function napLenFor(s,n,fallback,slept){
   return fallback;
 }
 function nextFeedAt(lf,n){
+  // feed, then bed: when the usual next feed lands right around bedtime, the feed moves to about half an hour before he goes down
+  // (in the last weeks the last feed before bed was a median 33 min ahead of it)
+  var o=nextFeedAt0(lf,n); if(!o||o.afterNap) return o;
+  if(M.state==='Awake'&&M.isBedtime&&M.nextSleep&&M.kindNow!=='Night'&&M.kindNow!=='Evening'){ var bed=M.nextSleep;
+    if(o.t>bed-75*MIN&&o.t<bed+30*MIN){ var t=Math.max(bed-30*MIN,lf.start+90*MIN,n); if(t<=bed-5*MIN) return {t:t,afterNap:false,beforeBed:true}; } }
+  return o;
+}
+function nextFeedAt0(lf,n){
   var g=nextFeedGap(lf.start,n); if(!g) return null;
   // still asleep at night after the usual gap: use the gaps that were at least this long
   if(M.state==='Asleep'&&M.curKind&&M.curKind(n)==='Night'&&lf.start+g<n){ var g2=nextFeedGap(lf.start,n,n-lf.start); if(g2&&lf.start+g2>n) g=g2; }
@@ -1335,7 +1343,7 @@ function render(){
     var since=n-lf.end; $('feedBig').innerHTML=bigDur(since);
     nextSide=lf.first==='Left'?'Right':lf.first==='Right'?'Left':'';
     var nf=nextFeedAt(lf,n);
-    $('feedSub').innerHTML='Last at <b>'+hm(lf.start)+'</b>'+(lf.side?' · '+lf.side:'')+(nf?' · next ~<b>'+hm(nf.t)+'</b>'+(nf.afterNap?' (after the nap)':''):'');
+    $('feedSub').innerHTML='Last at <b>'+hm(lf.start)+'</b>'+(lf.side?' · '+lf.side:'')+(nf?' · next ~<b>'+hm(nf.t)+'</b>'+(nf.afterNap?' (after the nap)':nf.beforeBed?' (before bed)':''):'');
     if(since>=S.feedRed*HOUR){fc.className='card bad';fp.className='pill bad';fp.textContent='Overdue';fp.hidden=false}
     else if(since>=S.feedAmber*HOUR){fc.className='card warn';fp.className='pill warn';fp.textContent='Soon';fp.hidden=false}
   } else { $('feedBig').textContent='–'; $('feedSub').textContent='No feeds logged yet'; }
@@ -1897,6 +1905,14 @@ function napLenFor(s,n,fallback,slept){
   return fallback;
 }
 function nextFeedAt(lf,n){
+  // feed, then bed: when the usual next feed lands right around bedtime, the feed moves to about half an hour before he goes down
+  // (in the last weeks the last feed before bed was a median 33 min ahead of it)
+  var o=nextFeedAt0(lf,n); if(!o||o.afterNap) return o;
+  if(M.state==='Awake'&&M.isBedtime&&M.nextSleep&&M.kindNow!=='Night'&&M.kindNow!=='Evening'){ var bed=M.nextSleep;
+    if(o.t>bed-75*MIN&&o.t<bed+30*MIN){ var t=Math.max(bed-30*MIN,lf.start+90*MIN,n); if(t<=bed-5*MIN) return {t:t,afterNap:false,beforeBed:true}; } }
+  return o;
+}
+function nextFeedAt0(lf,n){
   var g=nextFeedGap(lf.start,n); if(!g) return null;
   // still asleep at night after the usual gap: use the gaps that were at least this long
   if(M.state==='Asleep'&&M.curKind&&M.curKind(n)==='Night'&&lf.start+g<n){ var g2=nextFeedGap(lf.start,n,n-lf.start); if(g2&&lf.start+g2>n) g=g2; }
@@ -2127,7 +2143,7 @@ function renderV3(n){
   var h='<div class="v3-tile feed"><div class="v3-lab"><i></i>Last feed</div>';
   if(lf){ h+='<div class="v3-big">'+bigDur(n-lf.end)+'</div><div class="v3-meta">'+hm(lf.start)+(lf.side?' · '+(lf.side==='Both'?'both sides':lf.side+' side'):'')+'</div>';
     if(nf){ var df=nf.t-n, c=df<=-20*MIN?'bad':df<=2*MIN?'warn':df<=30*MIN?'soon':'';
-      h+='<div class="v3-next '+c+'"><span>Next feed'+(nf.afterNap?' · after nap':'')+'</span><b>'+(Math.abs(df)<=2*MIN?'Now':'~'+hm(nf.t))+'</b><em>'+(df>2*MIN?'in '+dur(df,true):df<-2*MIN?dur(-df,true)+' late':'')+'</em></div>'; } }
+      h+='<div class="v3-next '+c+'"><span>Next feed'+(nf.afterNap?' · after nap':nf.beforeBed?' · before bed':'')+'</span><b>'+(Math.abs(df)<=2*MIN?'Now':'~'+hm(nf.t))+'</b><em>'+(df>2*MIN?'in '+dur(df,true):df<-2*MIN?dur(-df,true)+' late':'')+'</em></div>'; } }
   else h+='<div class="v3-big">–</div><div class="v3-meta">No feeds yet</div>';
   h+='</div><div class="v3-tile sleep">';
   if(st==='Asleep'){ var night=M.curKind(n)==='Night';
