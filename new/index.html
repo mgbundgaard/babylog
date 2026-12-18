@@ -2345,8 +2345,10 @@ function dialTap(ev){ if(!TLD) return; var D=TLD, svg=ev.currentTarget.querySele
   else if(!feedLane&&p0) msg=p0.bed?'Bedtime ~'+hm(p0.t):p0.wake?'Likely awake ~'+hm(p0.e):(p0.next?'Next nap ~':'Expected nap ~')+hm(p0.t);
   else if(!feedLane&&t<=D.n+tol){ var all=allSleeps(M.sleeps.length?D.n:D.n), pv=null, nx=null; all.forEach(function(x){ if(x.end<=t&&(!pv||x.end>pv.end)) pv=x; if(x.start>=t&&(!nx||x.start<nx.start)) nx=x; });
     var a=pv&&pv.end>D.d0?pv.end:D.d0, b=nx&&nx.start<D.d1?nx.start:D.n; msg=(nx?'Awake ':'Awake since ')+hm(a)+(nx?'–'+hm(b):'')+', '+dur(b-a,true); }
-  else msg=hm(t);
-  TLREF=ref; var el=$('tlMsg'); el.className='tl-msg in'; el.innerHTML='<span>'+msg+'</span>'+(ref?'<button onclick="tlEdit()">Edit</button>':''); setTimeout(function(){ el.classList.remove('in'); },400);
+  TLREF=ref; var el=$('tlMsg'); clearTimeout(window.TLT);
+  if(!msg){ el.innerHTML=''; return; }   // an empty spot (later today, or between dots): nothing to say
+  el.className='tl-msg in'; el.innerHTML='<span>'+msg+'</span>'+(ref?'<button onclick="tlEdit()">Edit</button>':''); setTimeout(function(){ el.classList.remove('in'); },400);
+  window.TLT=setTimeout(function(){ el.innerHTML=''; TLREF=null; },10000);
 }
 function tlEdit(){ if(TLREF){ ITEMS=[TLREF]; openItem(0); } }
 
