@@ -656,6 +656,17 @@ html.sky-day:not(.night) .acts-in,.acts-in{pointer-events:auto;position:relative
 }
 @media (orientation:portrait) and (max-height:640px){ .turn{display:none} .readout{margin-top:6px} }
 html.night .ab.more,.ab.more{min-height:0;height:38px}
+
+/* upright: vitamin D is a small pill beside the more button, so it takes no room from the dial */
+@media (orientation:portrait){
+  #vit{position:fixed;left:16px;bottom:calc(var(--bottom,150px) - 2px);z-index:31;margin:0}
+  #vit .vitr{margin:0;padding:4px 4px 4px 10px;width:auto;gap:8px;border:1.5px solid var(--line);border-radius:999px;background:var(--bg)}
+  #vit .vitr .vi{width:22px;height:22px} #vit .vitr .vi svg{width:12px;height:12px}
+  #vit .vitr .vt{flex:none;font-size:14px} #vit .vitr .vt span{display:none}
+  #vit .vitr.late{border-color:color-mix(in srgb,var(--warn) 55%,transparent)} #vit .vitr.late .vt{color:var(--warn)}
+  #vit .vitr .give{padding:6px 13px;font-size:13.5px}
+  .app:has(#vit .vitr:not(.done)) .turn{visibility:hidden}
+}
 </style>
 </head>
 <body>
