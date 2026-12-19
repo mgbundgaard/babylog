@@ -686,7 +686,9 @@ function build(data){
     x.bedStart=sleeps[j].start; if(x.start>=now()-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
   var bAvg=null;
   if(bedStarts.length){ bAvg=bedStarts.reduce(function(a,b){return a+b},0)/bedStarts.length; if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
-  sleeps.forEach(function(x){ x.kind=(x.long||x.bed||isNight(x.start))?'Night':'Nap'; });
+  // a morning nap: from 05:00, still inside the night hours, but after he was properly up (45 min+) from a night sleep
+  function morningNap(st,prevEnd){ var m=minsOfDay(st); return m>=5*60&&m<12*60&&prevEnd!=null&&st-prevEnd>=45*MIN; }
+  sleeps.forEach(function(x,i){ var pv=sleeps[i-1]; x.kind=(x.long||x.bed||(isNight(x.start)&&!(pv&&(pv.long||pv.kind==='Night')&&morningNap(x.start,pv.end))))?'Night':'Nap'; });
   function sleepEnding(t){for(var i=0;i<sleeps.length;i++)if(sleeps[i].end===t)return sleeps[i];return null}
   function sleepStarting(t){for(var i=0;i<sleeps.length;i++)if(sleeps[i].start===t)return sleeps[i];return null}
   wakes.forEach(function(w){ var a=sleepEnding(w.start), b=sleepStarting(w.end);
@@ -744,7 +746,7 @@ function build(data){
   var lastEntry=null; for(var j=ev.length-1;j>=0;j--){ if(ev[j].type!=='Undo'&&!ev[j].cancel){lastEntry=ev[j];break;} }
   return {S:S,vits:vits,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
           nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,isNight:isNight,effNs:ns,
-          curKind:function(t){return state==='Asleep'?((t-since>=LONG||isNight(since))?'Night':'Nap'):''},lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
+          curKind:function(t){ if(state!=='Asleep') return ''; if(t-since>=LONG) return 'Night'; var pv=sleeps[sleeps.length-1]; return (isNight(since)&&!(pv&&pv.kind==='Night'&&morningNap(since,pv.end)))?'Night':'Nap'; },lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
 }
 
 /* ---------- shared rules so every number in the app agrees ---------- */
@@ -1272,7 +1274,9 @@ function build(data){
     x.bedStart=sleeps[j].start; if(x.start>=now()-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
   var bAvg=null;
   if(bedStarts.length){ bAvg=bedStarts.reduce(function(a,b){return a+b},0)/bedStarts.length; if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
-  sleeps.forEach(function(x){ x.kind=(x.long||x.bed||isNight(x.start))?'Night':'Nap'; });
+  // a morning nap: from 05:00, still inside the night hours, but after he was properly up (45 min+) from a night sleep
+  function morningNap(st,prevEnd){ var m=minsOfDay(st); return m>=5*60&&m<12*60&&prevEnd!=null&&st-prevEnd>=45*MIN; }
+  sleeps.forEach(function(x,i){ var pv=sleeps[i-1]; x.kind=(x.long||x.bed||(isNight(x.start)&&!(pv&&(pv.long||pv.kind==='Night')&&morningNap(x.start,pv.end))))?'Night':'Nap'; });
   function sleepEnding(t){for(var i=0;i<sleeps.length;i++)if(sleeps[i].end===t)return sleeps[i];return null}
   function sleepStarting(t){for(var i=0;i<sleeps.length;i++)if(sleeps[i].start===t)return sleeps[i];return null}
   wakes.forEach(function(w){ var a=sleepEnding(w.start), b=sleepStarting(w.end);
@@ -1330,7 +1334,7 @@ function build(data){
   var lastEntry=null; for(var j=ev.length-1;j>=0;j--){ if(ev[j].type!=='Undo'&&!ev[j].cancel){lastEntry=ev[j];break;} }
   return {S:S,vits:vits,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
           nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,isNight:isNight,effNs:ns,
-          curKind:function(t){return state==='Asleep'?((t-since>=LONG||isNight(since))?'Night':'Nap'):''},lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
+          curKind:function(t){ if(state!=='Asleep') return ''; if(t-since>=LONG) return 'Night'; var pv=sleeps[sleeps.length-1]; return (isNight(since)&&!(pv&&pv.kind==='Night'&&morningNap(since,pv.end)))?'Night':'Nap'; },lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
 }
 
 /* ---------- rendering ---------- */
