@@ -786,7 +786,7 @@ function build(data){
   sleeps.forEach(function(x,i){ if(!x.long||minsOfDay(x.start)<12*60)return; var j=i;
     // a "false start": put down for the night, woke for a feed, then the long sleep (only the one sleep right before, at least 15 min, from 17:45)
     if(j>0){ var pv=sleeps[j-1]; if(x.start-pv.end<=75*MIN&&pv.dur>=15*MIN&&minsOfDay(pv.start)>=17*60+45&&x.start-pv.start<=4*HOUR){ pv.bed=true; j--; } }
-    x.bedStart=sleeps[j].start; if(x.start>=now()-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
+    x.bedStart=sleeps[j].start; if(x.start>=startOfDay(now())-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
   var bAvg=null;
   if(bedStarts.length){ bAvg=bedStarts.reduce(function(a,b){return a+b},0)/bedStarts.length; if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
   // a morning nap: from 05:00, still inside the night hours, but after he was properly up (45 min+) from a night sleep
@@ -909,6 +909,8 @@ function nextFeedAt(lf,n){
   // feed, then bed: when the usual next feed lands right around bedtime, the feed moves to about half an hour before he goes down
   // (in the last weeks the last feed before bed was a median 33 min ahead of it)
   var o=nextFeedAt0(lf,n); if(!o||o.afterNap) return o;
+  // asleep at night past the expected feed: he is not woken for it, so it is due any time now rather than "1h 30m late"
+  if(M.state==='Asleep'&&M.curKind(n)==='Night'&&o.t<n) o={t:n+15*MIN,afterNap:false};
   if(M.state==='Awake'&&M.isBedtime&&M.nextSleep&&M.kindNow!=='Night'&&M.kindNow!=='Evening'){ var bed=M.nextSleep;
     if(o.t>bed-75*MIN&&o.t<bed+30*MIN){ var t=Math.max(bed-30*MIN,lf.start+90*MIN,n); if(t<=bed-5*MIN) return {t:t,afterNap:false,beforeBed:true}; } }
   return o;
@@ -1367,7 +1369,7 @@ function build(data){
   sleeps.forEach(function(x,i){ if(!x.long||minsOfDay(x.start)<12*60)return; var j=i;
     // a "false start": put down for the night, woke for a feed, then the long sleep (only the one sleep right before, at least 15 min, from 17:45)
     if(j>0){ var pv=sleeps[j-1]; if(x.start-pv.end<=75*MIN&&pv.dur>=15*MIN&&minsOfDay(pv.start)>=17*60+45&&x.start-pv.start<=4*HOUR){ pv.bed=true; j--; } }
-    x.bedStart=sleeps[j].start; if(x.start>=now()-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
+    x.bedStart=sleeps[j].start; if(x.start>=startOfDay(now())-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
   var bAvg=null;
   if(bedStarts.length){ bAvg=bedStarts.reduce(function(a,b){return a+b},0)/bedStarts.length; if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
   // a morning nap: from 05:00, still inside the night hours, but after he was properly up (45 min+) from a night sleep
@@ -1774,6 +1776,8 @@ function nextFeedAt(lf,n){
   // feed, then bed: when the usual next feed lands right around bedtime, the feed moves to about half an hour before he goes down
   // (in the last weeks the last feed before bed was a median 33 min ahead of it)
   var o=nextFeedAt0(lf,n); if(!o||o.afterNap) return o;
+  // asleep at night past the expected feed: he is not woken for it, so it is due any time now rather than "1h 30m late"
+  if(M.state==='Asleep'&&M.curKind(n)==='Night'&&o.t<n) o={t:n+15*MIN,afterNap:false};
   if(M.state==='Awake'&&M.isBedtime&&M.nextSleep&&M.kindNow!=='Night'&&M.kindNow!=='Evening'){ var bed=M.nextSleep;
     if(o.t>bed-75*MIN&&o.t<bed+30*MIN){ var t=Math.max(bed-30*MIN,lf.start+90*MIN,n); if(t<=bed-5*MIN) return {t:t,afterNap:false,beforeBed:true}; } }
   return o;
