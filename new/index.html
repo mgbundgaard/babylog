@@ -17,7 +17,7 @@
 /* Home-screen version: talks to the Google Sheet through the widget link, with the same calls as before */
 (function(){
   var CK='babylog_cfg', cfg=null;
-  function parse(h){ var p={}; String(h||'').replace(/^.*#/,'').split('&').forEach(function(kv){ var i=kv.indexOf('='); if(i>0) p[kv.slice(0,i)]=decodeURIComponent(kv.slice(i+1)); });
+  function parse(h){ var p={}; String(h||'').replace(/^.*#/,'').split('&').forEach(function(kv){ var i=kv.indexOf('='); if(i>0) try{ p[kv.slice(0,i)]=decodeURIComponent(kv.slice(i+1)); }catch(e){} });
     return (p.u&&p.k&&/^https:\/\/script\.google\.com\//.test(p.u))?{u:p.u,k:p.k}:null; }
   cfg=parse(location.hash);
   try{ if(cfg) localStorage.setItem(CK,JSON.stringify(cfg)); else cfg=JSON.parse(localStorage.getItem(CK)||'null'); }catch(e){}
