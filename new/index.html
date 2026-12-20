@@ -840,7 +840,7 @@ function build(data){
   // late afternoon: suggest bedtime instead of one more nap
   var isBedtime=false;
   if(state==='Awake'&&kindNow==='Day'&&nextSleep&&bedToday){
-    if(nextSleep>=bedToday-60*MIN){
+    if(Math.max(nextSleep,n)>=bedToday-60*MIN){   // also when the nap time has passed and it is now close to bedtime: no nap at 19:45
       var bedWW=blend(dayWW,own('Bedtime'));
       nextSleep=Math.min(Math.max(since+bedWW*MIN,bedToday-45*MIN),bedToday+90*MIN); isBedtime=true;
     }
@@ -1421,7 +1421,7 @@ function build(data){
   // late afternoon: suggest bedtime instead of one more nap
   var isBedtime=false;
   if(state==='Awake'&&kindNow==='Day'&&nextSleep&&bedToday){
-    if(nextSleep>=bedToday-60*MIN){
+    if(Math.max(nextSleep,n)>=bedToday-60*MIN){   // also when the nap time has passed and it is now close to bedtime: no nap at 19:45
       var bedWW=blend(dayWW,own('Bedtime'));
       nextSleep=Math.min(Math.max(since+bedWW*MIN,bedToday-45*MIN),bedToday+90*MIN); isBedtime=true;
     }
