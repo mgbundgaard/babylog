@@ -218,7 +218,7 @@ html.night .sky{background:#000}
 @keyframes enter{from{opacity:0;transform:translateY(-14px) scale(.97)}to{opacity:1;transform:none}}
 .lr.enter .mk{animation:flash 1.4s ease-out}
 @keyframes flash{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}100%{box-shadow:0 0 0 14px color-mix(in srgb,var(--c) 0%,transparent)}}
-.lr.live .mk{animation:pulse 2s ease-out infinite}
+.lr.isnow .mk{animation:pulse 2s ease-out infinite}
 .empty{color:var(--muted);font-size:14.5px;padding:8px 2px}
 
 /* ---------- earlier days: the same two lanes, small ---------- */
@@ -673,6 +673,19 @@ html.night .ab.more,.ab.more{min-height:0;height:38px}
   #vit .vitr .give{padding:6px 13px;font-size:13.5px}
   .app:has(#vit .vitr:not(.done)) .turn{visibility:hidden}
 }
+
+/* review fixes */
+.ro .nx small{font:600 15px/1.3 var(--num);color:var(--ink2)} .ro .nx.warn small,.ro .nx.bad small{color:inherit}
+@media (orientation:portrait){ .app:has(#vit .vitr:not(.done)){padding-bottom:calc(var(--bottom,150px) + 50px)} }
+.ro b.word{font-size:clamp(20px,6.4vw,27px);white-space:normal;line-height:1.1;letter-spacing:-.03em}
+.ro span{line-height:1.2}
+@media (orientation:landscape){ .side .stats{display:flex;gap:30px;justify-content:flex-start} }
+.sum table td,.sum table th{white-space:nowrap} .sum table{font-size:12.5px} .sum th,.sum td{padding-left:4px;padding-right:4px}
+.sheet h3{font-family:var(--serif);font-weight:600;letter-spacing:-.01em}
+.sh-sub{font-family:var(--serif);font-style:italic}
+.fld label,.setgrp>div:first-child,.sum h4{font-family:var(--serif);font-style:italic;font-weight:500;text-transform:none;letter-spacing:0;font-size:14px}
+.first-off{text-align:center;padding:30vh 24px 0;color:var(--muted);font:italic 500 16px/1.45 var(--serif)}
+.first-off b{display:block;font:700 19px var(--num);font-style:normal;color:var(--ink);margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -1678,7 +1691,8 @@ function flushQueue(){
 function refresh(){
   if(flushing)return; setSync('busy',QUEUE.length?'Saving…':'Updating…');
   google.script.run.withSuccessHandler(function(d){ apply(d); flushQueue(); })
-    .withFailureHandler(function(e){ if(QUEUE.length){ FAILS++; syncLabel(); } else setSync('err','Offline – tap to retry'); }).getData();
+    .withFailureHandler(function(e){ if(QUEUE.length){ FAILS++; syncLabel(); } else setSync('err','Offline – tap to retry');
+      if(!M&&$('today')) $('today').innerHTML='<div class="first-off"><b>Can’t reach the Google Sheet</b>Check the connection, then tap “Offline – tap to retry” at the top.</div>'; }).getData();
 }
 var LASTLOG=null, HAP=null;
 // a small tick on tap (iPhone: through a hidden switch, which iOS answers with a haptic)
@@ -2377,9 +2391,9 @@ function renderDial(n){
   } else { var dd=new Date(d0); c='<div class="c-st">'+dd.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})+'</div><div class="c-big">'+(tot?bigDur(tot):'–')+'</div><div class="c-cols"><div class="cc feed"><i></i><span>Feeds</span><b>'+fd.length+'</b><em></em></div><div class="cc sleep"><i></i><span>Naps</span><b>'+nn+'</b><em></em></div></div>'; }
   var ro='';
   if(live){ var lf2=nfp.lf, nsp2=nextSleepPart(n), tn=(nfp.tone==='warn'||nfp.tone==='bad')?' '+nfp.tone:'',
-      nx=nfp.t==='Now'?'Feed due'+(nfp.rel.indexOf('late')>0?', '+nfp.rel:''):(nfp.t==='–'?'':'Next '+(nfp.nf&&nfp.nf.beforeBed?'before bed ':'')+nfp.t+', '+nfp.rel);
+      nx=nfp.t==='Now'?'Feed due'+(nfp.rel.indexOf('late')>0?'<br><small>'+nfp.rel+'</small>':''):(nfp.t==='–'?'':'Next '+(nfp.nf&&nfp.nf.beforeBed?'before bed ':'')+nfp.t+'<br><small>'+nfp.rel+'</small>');
     ro='<div class="readout"><div class="ro feed"><span>Last feed</span><b>'+(lf2?bigDur(n-lf2.end)+'<small>ago</small>':'–')+'</b><em>'+(lf2?hm(lf2.start)+(lf2.side?', '+(lf2.side==='Both'?'both sides':lf2.side.toLowerCase()):''):'no feeds yet')+'</em>'+(nx?'<p class="nx'+tn+'">'+nx+'</p>':'')+'</div>'+
-      '<div class="ro sleep'+(nsp2&&nsp2.tone?' '+nsp2.tone:'')+'"><span>'+(nsp2?nsp2.lab:'Sleep')+'</span><b>'+(nsp2?nsp2.t:'–')+'</b><em>'+(nsp2?nsp2.rel:'')+'</em></div></div>'; }
+      '<div class="ro sleep'+(nsp2&&nsp2.tone?' '+nsp2.tone:'')+'"><span>'+(nsp2?nsp2.lab:'Sleep')+'</span><b'+(nsp2&&!/\d/.test(nsp2.t)?' class="word"':'')+'>'+(nsp2?nsp2.t:'–')+'</b><em>'+(nsp2?nsp2.rel:'')+'</em></div></div>'; }
   var msg=$('tlMsg')?$('tlMsg').innerHTML:'';
   var back=live?'':'<button class="back" onclick="selDay(0)">Back to today</button>';
   var h='<div class="dialbox"><div class="dial" onclick="dialTap(event)"><svg viewBox="0 0 440 440" role="img" aria-label="The day as a dial: sleep on the outer ring, feeds on the inner ring">'+
@@ -2432,7 +2446,7 @@ function dayEntries(a,b,n){
     if(pl) parts.push(esc(pl)); if(ng&&!live) parts.push(ng.feeds+' feed'+(ng.feeds===1?'':'s')+', longest '+dur(ng.stretch,true));
     if(w&&w.dur>=20*MIN&&w.kind!=='Night') parts.push('after '+dur(w.dur,true)+' awake');
     if(x.mid&&x.mid.length&&!ng) parts.push('woke briefly');
-    evs.push({cls:(k==='Night'?'sleep':'nap')+(live?' live':''),key:'s'+x.start,t:x.start,tm:hm(x.start),title:(live?(k==='Night'?'Asleep now':'Napping now'):(k==='Night'?(x.bed?'Bedtime':'Night sleep'):'Nap'))+', '+(live?dur(n-x.start,true):dur(x.end-x.start,true)),sub:parts.join(', '),ref:{t:x.start,kind:'sleep',ref:x}}); } });
+    evs.push({cls:(k==='Night'?'sleep':'nap')+(live?' isnow':''),key:'s'+x.start,t:x.start,tm:hm(x.start),title:(live?(k==='Night'?'Asleep now':'Napping now'):(k==='Night'?(x.bed?'Bedtime':'Night sleep'):'Nap'))+', '+(live?dur(n-x.start,true):dur(x.end-x.start,true)),sub:parts.join(', '),ref:{t:x.start,kind:'sleep',ref:x}}); } });
   M.vits.forEach(function(v){ if(v.t>=a&&v.t<b) evs.push({cls:'vit',key:'v'+v.t,t:v.t,tm:hm(v.t),title:'Vitamin D',sub:'given',ref:{t:v.t,kind:'vit',ref:v}}); });
   return evs.sort(function(x,y){return y.t-x.t});
 }
@@ -2534,7 +2548,7 @@ refresh();
 applyNight();
 setInterval(render,15000);
 setInterval(refresh,60000);
-document.addEventListener('visibilitychange',function(){ if(!document.hidden) refresh(); });
+document.addEventListener('visibilitychange',function(){ if(!document.hidden){ try{ if(M) render(); }catch(e){} refresh(); } });
 window.addEventListener('online',function(){ refresh(); });
 </script>
 <script>
