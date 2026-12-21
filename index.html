@@ -31,6 +31,12 @@
   function call(fn,args,ok,fail){
     if(!cfg){ if(fail) fail(new Error('Not set up yet')); return; }
     var ctl=window.AbortController?new AbortController():null, t=setTimeout(function(){ if(ctl) ctl.abort(); },fn==='getData'?30000:60000);
+    // the Sheet keeps Danish time: new times go in its zone, and a press made in another zone is marked with that zone
+    try{ if(fn==='logEvents') args=[args[0],-new Date().getTimezoneOffset()];
+      else if(fn==='applyEdits'&&typeof toSrv==='function') args=[(args[0]||[]).map(function(o){ o=Object.assign({},o);
+        if(o.op==='add'&&o.iso){ o.off=-new Date(parseLocal(o.iso)).getTimezoneOffset(); o.iso=toSrv(o.iso); }
+        else if(o.op==='edit'&&o.newIso&&o.newIso!==o.iso) o.newIso=toSrv(o.newIso);
+        return o; })].concat(args.slice(1)); }catch(e){}
     fetch(cfg.u,{method:'POST',body:JSON.stringify({key:cfg.k,fn:fn,args:args}),redirect:'follow',signal:ctl?ctl.signal:undefined})
       .then(function(r){ if(!r.ok) throw new Error('Server error '+r.status); return r.json(); })
       .then(function(d){ clearTimeout(t);
@@ -612,11 +618,27 @@ var DAY = 864e5, MIN = 6e4, HOUR = 36e5;
 
 function now(){return Date.now()+skew}
 function parseLocal(s){var p=s.split(/[-T:]/).map(Number);return new Date(p[0],p[1]-1,p[2],p[3],p[4],p[5]||0).getTime()}
+/* ---------- time zones ----------
+   The Sheet writes times in its own zone (Danish time). Here they become real moments, shown in the phone's own time.
+   "Time of day" (bedtime, night, naps by the clock) follows the baby's clock: the zone each press was made in
+   (column E, only filled when the phone was in another zone than the Sheet). At home nothing changes. */
+var SRV_TZ=null, PHONE_TZ=(function(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||null}catch(e){return null}})(), TZF={}, TZT=null;
+function tzOff(tz,t){ try{ var f=TZF[tz]||(TZF[tz]=new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'})), p={};
+  f.formatToParts(new Date(t)).forEach(function(x){p[x.type]=x.value}); return Math.round((Date.UTC(+p.year,p.month-1,+p.day,+p.hour%24,+p.minute,+p.second)-Math.floor(t/1000)*1000)/60000); }catch(e){ return -new Date(t).getTimezoneOffset(); } }
+function srvSame(){ return !SRV_TZ||SRV_TZ===PHONE_TZ; }
+function parseSrv(s){ if(srvSame()) return parseLocal(s); var p=String(s).split(/[-T:]/).map(Number), u=Date.UTC(p[0],p[1]-1,p[2],p[3],p[4],p[5]||0), t=u-tzOff(SRV_TZ,u)*60000; return u-tzOff(SRV_TZ,t)*60000; }
+function toSrv(iso){ if(srvSame()) return iso; var t=parseLocal(iso), d=new Date(t+tzOff(SRV_TZ,t)*60000), q=function(n){return (n<10?'0':'')+n};
+  return d.getUTCFullYear()+'-'+q(d.getUTCMonth()+1)+'-'+q(d.getUTCDate())+'T'+q(d.getUTCHours())+':'+q(d.getUTCMinutes())+':'+q(d.getUTCSeconds()); }
+function buildTZT(rows){ var any=rows.some(function(r){ return r[4]!==''&&r[4]!=null&&!isNaN(+r[4]); }); if(!any&&srvSame()) return null;
+  return rows.map(function(r){ var t=parseSrv(r[0]); return [t,(r[4]!==''&&r[4]!=null&&!isNaN(+r[4]))?+r[4]:(SRV_TZ?tzOff(SRV_TZ,t):-new Date(t).getTimezoneOffset())]; }).sort(function(a,b){return a[0]-b[0]}); }
+// minutes to add to a moment to get the baby's clock: the zone of the last press before it, against the phone's zone
+function babyShift(t){ if(!TZT||!TZT.length) return 0; var lo=0, hi=TZT.length-1, o=TZT[0][1]; while(lo<=hi){ var m=(lo+hi)>>1; if(TZT[m][0]<=t){ o=TZT[m][1]; lo=m+1; } else hi=m-1; }
+  return (o+new Date(t).getTimezoneOffset())*60000; }
 function hm(t){var d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())}
 function pad(n){return (n<10?'0':'')+n}
-function minsOfDay(t){var d=new Date(t);return d.getHours()*60+d.getMinutes()}
+function minsOfDay(t){var d=new Date(t+babyShift(t));return d.getHours()*60+d.getMinutes()}
 function toMin(s){var p=s.split(':');return +p[0]*60+ +p[1]}
-function startOfDay(t){var d=new Date(t);d.setHours(0,0,0,0);return d.getTime()}
+function startOfDay(t){var s=babyShift(t),d=new Date(t+s);d.setHours(0,0,0,0);return d.getTime()-s}
 function dur(ms,short){
   if(ms<0)ms=0;var m=Math.floor(ms/MIN),h=Math.floor(m/60);m=m%60;
   if(short)return h?h+'h '+pad(m)+'m':m+' min';
@@ -648,7 +670,7 @@ function sideOf(t){t=t.toLowerCase();
   return '';}
 
 function build(data){
-  var S=data.settings, ev=data.rows.map(function(r){return{t:parseLocal(r[0]),iso:r[0],row:r[2],type:classify(r[1]),side:sideOf(r[1]),place:r[3]||''}});
+  SRV_TZ=data.tz||null; TZT=buildTZT(data.rows); var S=data.settings, ev=data.rows.map(function(r){return{t:parseSrv(r[0]),iso:r[0],row:r[2],type:classify(r[1]),side:sideOf(r[1]),place:r[3]||''}});
   if(!S.places||!S.places.length) S.places=['Pram','Bed','Mattress'];
   for(var i=0;i<ev.length;i++){ if(ev[i+1]&&ev[i+1].type==='Undo') ev[i].cancel=true; } // sheet order, like the sheet does
   ev.sort(function(a,b){return a.t-b.t||(a.row||0)-(b.row||0)});
@@ -850,7 +872,7 @@ async function postJSON(body) {
   const req = new Request(WIDGET_LINK);
   req.method = "POST"; req.timeoutInterval = 25;
   req.headers = { "Content-Type": "application/json" };
-  req.body = JSON.stringify(Object.assign({ key: WIDGET_KEY }, body));
+  req.body = JSON.stringify(Object.assign({ key: WIDGET_KEY, off: -new Date().getTimezoneOffset() }, body));   // the phone's zone, so a press abroad is marked
   return await req.loadJSON();
 }
 
@@ -907,7 +929,7 @@ async function build_widget() {
   w.url = openURL();
   const res = await loadData();
   if (res.error) { const t = w.addText("Baby log: " + res.error); t.font = Font.systemFont(12); return w; }
-  DATA = res.d; skew = parseLocal(res.d.now) - Date.now(); M = build(res.d);
+  DATA = res.d; SRV_TZ=res.d.tz||null; skew = parseSrv(res.d.now) - Date.now(); M = build(res.d);
   const s = summary();
   w.refreshAfterDate = new Date(Date.now() + 10 * 60 * 1000);
   const sleepWord = s.state === "Asleep" ? "😴 " : s.state === "Awake" ? "☀️ " : "";
@@ -1067,7 +1089,7 @@ async function quickScreen() {
   table.showSeparators = true;
   let status = "", busyNow = false;
 
-  function load(d) { DATA = d; skew = parseLocal(d.now) - Date.now(); M = build(d); }
+  function load(d) { DATA = d; SRV_TZ=d.tz||null; skew = parseSrv(d.now) - Date.now(); M = build(d); }
   async function send(body, label) {
     if (busyNow) return; busyNow = true; status = "Saving…"; draw();
     try {
@@ -1157,7 +1179,7 @@ async function fromShortcut(p) {
   let want = String(p || "").trim(); const lw = want.toLowerCase();
   const res = await loadData();
   if (res.error || !res.fresh) { Script.setShortcutOutput("⚠️ " + (res.error || "No connection – not saved")); return; }
-  DATA = res.d; skew = parseLocal(res.d.now) - Date.now(); M = build(res.d);
+  DATA = res.d; SRV_TZ=res.d.tz||null; skew = parseSrv(res.d.now) - Date.now(); M = build(res.d);
   const lf = M.feeds[M.feeds.length - 1];
   if (lw === "next" || lw === "feed") want = lf && lf.first === "Left" ? "Right" : "Left";
   else if (lw === "sleep") want = M.state === "Asleep" ? "Awake" : "Asleep";
@@ -1202,11 +1224,27 @@ var DAY = 864e5, MIN = 6e4, HOUR = 36e5;
 function $(id){return document.getElementById(id)}
 function now(){return Date.now()+skew}
 function parseLocal(s){var p=s.split(/[-T:]/).map(Number);return new Date(p[0],p[1]-1,p[2],p[3],p[4],p[5]||0).getTime()}
+/* ---------- time zones ----------
+   The Sheet writes times in its own zone (Danish time). Here they become real moments, shown in the phone's own time.
+   "Time of day" (bedtime, night, naps by the clock) follows the baby's clock: the zone each press was made in
+   (column E, only filled when the phone was in another zone than the Sheet). At home nothing changes. */
+var SRV_TZ=null, PHONE_TZ=(function(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||null}catch(e){return null}})(), TZF={}, TZT=null;
+function tzOff(tz,t){ try{ var f=TZF[tz]||(TZF[tz]=new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'})), p={};
+  f.formatToParts(new Date(t)).forEach(function(x){p[x.type]=x.value}); return Math.round((Date.UTC(+p.year,p.month-1,+p.day,+p.hour%24,+p.minute,+p.second)-Math.floor(t/1000)*1000)/60000); }catch(e){ return -new Date(t).getTimezoneOffset(); } }
+function srvSame(){ return !SRV_TZ||SRV_TZ===PHONE_TZ; }
+function parseSrv(s){ if(srvSame()) return parseLocal(s); var p=String(s).split(/[-T:]/).map(Number), u=Date.UTC(p[0],p[1]-1,p[2],p[3],p[4],p[5]||0), t=u-tzOff(SRV_TZ,u)*60000; return u-tzOff(SRV_TZ,t)*60000; }
+function toSrv(iso){ if(srvSame()) return iso; var t=parseLocal(iso), d=new Date(t+tzOff(SRV_TZ,t)*60000), q=function(n){return (n<10?'0':'')+n};
+  return d.getUTCFullYear()+'-'+q(d.getUTCMonth()+1)+'-'+q(d.getUTCDate())+'T'+q(d.getUTCHours())+':'+q(d.getUTCMinutes())+':'+q(d.getUTCSeconds()); }
+function buildTZT(rows){ var any=rows.some(function(r){ return r[4]!==''&&r[4]!=null&&!isNaN(+r[4]); }); if(!any&&srvSame()) return null;
+  return rows.map(function(r){ var t=parseSrv(r[0]); return [t,(r[4]!==''&&r[4]!=null&&!isNaN(+r[4]))?+r[4]:(SRV_TZ?tzOff(SRV_TZ,t):-new Date(t).getTimezoneOffset())]; }).sort(function(a,b){return a[0]-b[0]}); }
+// minutes to add to a moment to get the baby's clock: the zone of the last press before it, against the phone's zone
+function babyShift(t){ if(!TZT||!TZT.length) return 0; var lo=0, hi=TZT.length-1, o=TZT[0][1]; while(lo<=hi){ var m=(lo+hi)>>1; if(TZT[m][0]<=t){ o=TZT[m][1]; lo=m+1; } else hi=m-1; }
+  return (o+new Date(t).getTimezoneOffset())*60000; }
 function hm(t){var d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())}
 function pad(n){return (n<10?'0':'')+n}
-function minsOfDay(t){var d=new Date(t);return d.getHours()*60+d.getMinutes()}
+function minsOfDay(t){var d=new Date(t+babyShift(t));return d.getHours()*60+d.getMinutes()}
 function toMin(s){var p=s.split(':');return +p[0]*60+ +p[1]}
-function startOfDay(t){var d=new Date(t);d.setHours(0,0,0,0);return d.getTime()}
+function startOfDay(t){var s=babyShift(t),d=new Date(t+s);d.setHours(0,0,0,0);return d.getTime()-s}
 function dur(ms,short){
   if(ms<0)ms=0;var m=Math.floor(ms/MIN),h=Math.floor(m/60);m=m%60;
   if(short)return h?h+'h '+pad(m)+'m':m+'m';
@@ -1238,7 +1276,7 @@ function sideOf(t){t=t.toLowerCase();
   return '';}
 
 function build(data){
-  var S=data.settings, ev=data.rows.map(function(r){return{t:parseLocal(r[0]),iso:r[0],row:r[2],type:classify(r[1]),side:sideOf(r[1]),place:r[3]||''}});
+  SRV_TZ=data.tz||null; TZT=buildTZT(data.rows); var S=data.settings, ev=data.rows.map(function(r){return{t:parseSrv(r[0]),iso:r[0],row:r[2],type:classify(r[1]),side:sideOf(r[1]),place:r[3]||''}});
   if(!S.places||!S.places.length) S.places=['Pram','Bed','Mattress'];
   for(var i=0;i<ev.length;i++){ if(ev[i+1]&&ev[i+1].type==='Undo') ev[i].cancel=true; } // sheet order, like the sheet does
   ev.sort(function(a,b){return a.t-b.t||(a.row||0)-(b.row||0)});
@@ -1741,16 +1779,16 @@ function saveQ(){ try{ localStorage.setItem(QKEY,JSON.stringify(QUEUE)); }catch(
 function loadQ(){ try{ var q=JSON.parse(localStorage.getItem(QKEY)||'[]'); if(Array.isArray(q)) QUEUE=q; }catch(e){} }
 window.addEventListener('storage',function(e){ if(e.key===QKEY&&!flushing){ loadQ(); if(DATA){ M=build(withQueue(DATA)); render(); } syncLabel(); } });
 function withQueue(data){ if(!QUEUE.length||!data)return data; var d=JSON.parse(JSON.stringify(data));
-  QUEUE.forEach(function(q){ d.rows.push([q[0],q[0].substr(11,5)+' '+q[1]]); }); return d; }
+  QUEUE.forEach(function(q){ d.rows.push([toSrv(q[0]),q[0].substr(11,5)+' '+q[1]]); }); return d; }
 // a tap the Sheet already has (the answer got lost on the way back) is not sent twice
 function dropSaved(data){ if(!QUEUE.length||!data)return; var n0=QUEUE.length;
   QUEUE=QUEUE.filter(function(q){ if(!q[3]) return true; var t=parseLocal(q[0]);
-    return !data.rows.some(function(r){ return String(r[1]).trim().slice(6)===q[1]&&Math.abs(parseLocal(r[0])-t)<=(q[3]==='live'?120000:3000); }); });
+    return !data.rows.some(function(r){ return String(r[1]).trim().slice(6)===q[1]&&Math.abs(parseSrv(r[0])-t)<=(q[3]==='live'?120000:3000); }); });
   if(QUEUE.length!==n0) saveQ(); }
 function syncLabel(){ if(QUEUE.length) setSync('busy',flushing?'Saving…':QUEUE.length+' waiting to save'); else setSync('', /look-v3/.test(document.documentElement.className)?'Synced':'Updated '+hm(now())); }
 var FRESH=0;
 function apply(data){
-  dropSaved(data); DATA=data; FRESH=Date.now(); skew=parseLocal(data.now)-Date.now(); M=build(withQueue(data)); render(); syncLabel();
+  dropSaved(data); DATA=data; FRESH=Date.now(); SRV_TZ=data.tz||null; skew=parseSrv(data.now)-Date.now(); M=build(withQueue(data)); render(); syncLabel();
 }
 var TABID=Math.random().toString(36).slice(2);
 function otherFlushing(){ try{ var l=JSON.parse(localStorage.getItem('babylog_flush')||'null'); return !!(l&&l.id!==TABID&&l.until>Date.now()); }catch(e){ return false; } }
@@ -1813,7 +1851,7 @@ function findLogged(data,kinds,t0){
   var out=[], used={};
   for(var i=kinds.length-1;i>=0;i--){ var k=kinds[i], hit=null;
     for(var j=data.rows.length-1;j>=0;j--){ var r=data.rows[j]; if(used[r[2]])continue;
-      var t=parseLocal(r[0]); if(Math.abs(t-t0)>3*MIN)continue;
+      var t=parseSrv(r[0]); if(Math.abs(t-t0)>3*MIN)continue;
       var ty=classify(r[1]), sd=sideOf(r[1]);
       if((k==='Asleep'||k==='Awake')?ty===k:k==='Vitamin D'?ty==='Vitamin':(ty==='Feed'&&sd===k)){hit={row:r[2],iso:r[0],kind:k};break;} }
     if(!hit)return null; used[hit.row]=1; out.unshift(hit); }
@@ -1851,7 +1889,7 @@ function undoLast(){
     undoArmed=0; var le=M.lastEntry;
     if(!le.row){ // still waiting on the phone
       if(flushing){ toast('Saving it – try undo again in a second'); return; }
-      for(var i=QUEUE.length-1;i>=0;i--){ if(QUEUE[i][0]===le.iso){ QUEUE.splice(i,1); break; } }
+      for(var i=QUEUE.length-1;i>=0;i--){ if(toSrv(QUEUE[i][0])===le.iso){ QUEUE.splice(i,1); break; } }
       saveQ(); M=build(withQueue(DATA)); render(); syncLabel(); toast('Undone'); return; }
     busy=true; toast('Undoing…'); setSync('busy','Saving…');
     google.script.run.withSuccessHandler(function(d){busy=false;apply(d);toast('Undone')})
@@ -2264,7 +2302,7 @@ function vitTap(){
 }
 function saveVit(){ var v=EDIT.ref, t=readDt('vt'); if(!t){sheetErr('Pick a time');return} if(future(t)){sheetErr('That time is in the future');return}
   if(!v.row){sheetErr('Still saving – try again in a moment');return}
-  send(t.substr(0,16)!==v.iso.substr(0,16)?[{op:'edit',row:v.row,iso:v.iso,newIso:t}]:[],'Vitamin D updated'); }
+  send(t.substr(0,16)!==isoOf(v.t)?[{op:'edit',row:v.row,iso:v.iso,newIso:t}]:[],'Vitamin D updated'); }
 function deleteVit(){ var v=EDIT.ref; if(!v.row){sheetErr('Still saving – try again in a moment');return} send([{op:'delete',row:v.row,iso:v.iso}],'Removed'); }
 
 /* ---------- where he slept ---------- */
@@ -2318,10 +2356,10 @@ function send(ops,msg,tries){
   var miss=ops.filter(function(o){return o.op!=='add'&&!o.row});
   if(miss.length){
     tries=(tries||0)+1;
-    miss.forEach(function(o){ if(o._k)return; var q=QUEUE.filter(function(x){return x[0]===o.iso})[0]; if(q) o._k=classify(q[1])+'|'+sideOf(q[1]); });
+    miss.forEach(function(o){ if(o._k)return; var q=QUEUE.filter(function(x){return toSrv(x[0])===o.iso})[0]; if(q) o._k=classify(q[1])+'|'+sideOf(q[1]); });
     if(tries>8){ if(sb){sb.disabled=false;sb.textContent='Save'} sheetErr('Still saving the last press – try again in a moment'); syncLabel(); return; }
-    var go=function(){ miss.forEach(function(o){ var t=parseLocal(o.iso), best=null, bd=2*MIN;
-      (DATA&&DATA.rows||[]).forEach(function(x){ if(!x[2])return; if(o._k&&classify(String(x[1]))+'|'+sideOf(String(x[1]))!==o._k)return; var dd=Math.abs(parseLocal(x[0])-t); if(dd<=bd){ bd=dd; best=x; } });
+    var go=function(){ miss.forEach(function(o){ var t=parseSrv(o.iso), best=null, bd=2*MIN;
+      (DATA&&DATA.rows||[]).forEach(function(x){ if(!x[2])return; if(o._k&&classify(String(x[1]))+'|'+sideOf(String(x[1]))!==o._k)return; var dd=Math.abs(parseSrv(x[0])-t); if(dd<=bd){ bd=dd; best=x; } });
       if(best){ o.row=best[2]; o.iso=best[0]; } }); send(ops,msg,tries); };
     if(QUEUE.length){ flushQueue(); setTimeout(go,1500); }
     else google.script.run.withSuccessHandler(function(d){ apply(d); go(); }).withFailureHandler(function(){ setTimeout(go,1500); }).getData();
@@ -2370,7 +2408,7 @@ function saveFeed(){
     if(RM[j]){ ops.push({op:'delete',row:e.row,iso:e.iso}); continue; }
     var t=readDt('t'+j), sd=$('side'+j).getAttribute('data-v');
     if(!t){sheetErr('Pick a time');return} if(future(t)){sheetErr('That time is in the future');return}
-    if(t.substr(0,16)!==e.iso.substr(0,16)||(sd&&sd!==e.side)) ops.push({op:'edit',row:e.row,iso:e.iso,newIso:t,side:sd&&sd!==e.side?sd:undefined});
+    if(t.substr(0,16)!==isoOf(e.t)||(sd&&sd!==e.side)) ops.push({op:'edit',row:e.row,iso:e.iso,newIso:t,side:sd&&sd!==e.side?sd:undefined});
   }
   RM={}; send(ops,'Feed updated');
 }
@@ -2379,8 +2417,8 @@ function saveSleep(){
   if(!ta||(s.b&&!tb)){sheetErr('Pick a time');return}
   if(future(ta)||(tb&&future(tb))){sheetErr('That time is in the future');return}
   if(tb&&parseLocal(tb)<=parseLocal(ta)){sheetErr('"Woke up" must be after "fell asleep"');return}
-  if(ta.substr(0,16)!==s.a.iso.substr(0,16)) ops.push({op:'edit',row:s.a.row,iso:s.a.iso,newIso:ta});
-  if(s.b&&tb.substr(0,16)!==s.b.iso.substr(0,16)) ops.push({op:'edit',row:s.b.row,iso:s.b.iso,newIso:tb});
+  if(ta.substr(0,16)!==isoOf(s.a.t)) ops.push({op:'edit',row:s.a.row,iso:s.a.iso,newIso:ta});
+  if(s.b&&tb.substr(0,16)!==isoOf(s.b.t)) ops.push({op:'edit',row:s.b.row,iso:s.b.iso,newIso:tb});
   var plEl=$('pl'); if(plEl){ var pv=plEl.getAttribute('data-v'); pv=pv==='–'?'':pv; if(pv!==(s.a.place||'')) ops.unshift({op:'tag',row:s.a.row,iso:s.a.iso,place:pv}); }
   send(ops,'Sleep updated');
 }
