@@ -2,6 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
+<meta name="babylog-build" content="2026-12-22a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -650,7 +651,7 @@ function bigDur(ms){
 }
 function dayName(t){
   var d0=startOfDay(now()),d=startOfDay(t);
-  if(d===d0)return 'Today'; if(d===d0-DAY)return 'Yesterday';
+  if(d===d0)return 'Today'; if(d===startOfDay(d0-12*HOUR))return 'Yesterday';
   return new Date(t).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
 }
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -707,7 +708,7 @@ function build(data){
     if(j>0){ var pv=sleeps[j-1]; if(x.start-pv.end<=75*MIN&&pv.dur>=15*MIN&&minsOfDay(pv.start)>=17*60+45&&x.start-pv.start<=4*HOUR){ pv.bed=true; j--; } }
     x.bedStart=sleeps[j].start; if(x.start>=startOfDay(now())-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
   var bAvg=null;
-  if(bedStarts.length){ bAvg=bedStarts.reduce(function(a,b){return a+b},0)/bedStarts.length; if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
+  if(bedStarts.length){ var bs=bedStarts.slice(-4); bAvg=bs.reduce(function(a,b){return a+b},0)/bs.length; /* the last 4 evenings: a longer average trails when his bedtime moves */ if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
   // a morning nap: from 05:00, still inside the night hours, but after he was properly up (45 min+) from a night sleep
   function morningNap(st,prevEnd){ var m=minsOfDay(st); return m>=5*60&&m<12*60&&prevEnd!=null&&st-prevEnd>=45*MIN; }
   sleeps.forEach(function(x,i){ var pv=sleeps[i-1]; x.kind=(x.long||x.bed||(isNight(x.start)&&!(pv&&(pv.long||pv.kind==='Night')&&morningNap(x.start,pv.end))))?'Night':'Nap'; });
@@ -734,10 +735,18 @@ function build(data){
       up=last.filter(function(x){return x>bf}).length, dn=last.filter(function(x){return x<bf}).length;
       if((up===K||dn===K)&&Math.abs(lm-bf)>=Math.max(SHIFT_MIN,SHIFT_PCT*bf)) v=lm; }
     return {n:wk.length, avg:v}; }
+  // awake time by likeness: his own awake times of the last 3 weeks, counting most those that are recent, began around
+  // the same time of day and followed a nap of about the same length. q (0-1) gives that point of the spread instead of the average
+  function like(t,napMin,morn,q){ var L=[], s=0, sw=0, T=minsOfDay(t);
+    wakes.forEach(function(w){ if(w.kind==='Night'||(w.kind==='Morning')!==!!morn||w.dur<30*MIN||w.dur>6*HOUR||w.end>t||w.start<t-21*DAY) return;
+      var p=sleepEnding(w.start), pn=p&&p.kind==='Nap'?p.dur/MIN:null, d=minsOfDay(w.start)-T, e=pn!=null&&napMin!=null?pn-napMin:0;
+      var g=Math.pow(2,-(t-w.start)/DAY/3)*Math.exp(-d*d/7200-e*e/1800)+1e-9; L.push([w.dur/MIN,g]); s+=g*w.dur/MIN; sw+=g; });
+    if(L.length<8) return null; if(q==null) return s/sw;
+    L.sort(function(a,b){return a[0]-b[0]}); for(var i=0,c=0;i<L.length;i++){ c+=L[i][1]; if(c>=q*sw) return L[i][0]; } return L[L.length-1][0]; }
   function blend(base,o){ if(!o.n)return base; var w=Math.min(1,o.n/S.trustN); return (1-w)*base+w*o.avg; }
   var dayWW=blend(typical,own('Day')), mornWW=blend(typical*S.morningPct,own('Morning'));
   var bedToday=bAvg!=null?startOfDay(n)+bAvg*MIN:null;
-  var kindNow='', expected=null, nextSleep=null, napEffect=0, napSlope=null, shortNap=lastSleepKind==='Nap'&&lastSleepDur<S.shortNap*MIN;
+  var kindNow='', expected=null, nextSleep=null, sleepLo=null, sleepHi=null, napEffect=0, napSlope=null, shortNap=lastSleepKind==='Nap'&&lastSleepDur<S.shortNap*MIN;
   if(state==='Awake'){
     var mNow=minsOfDay(n);
     if(lastSleepKind==='Night'){
@@ -754,20 +763,24 @@ function build(data){
           P.forEach(function(q){sxy+=(q[0]-mx)*(q[1]-my); sxx+=(q[0]-mx)*(q[0]-mx)});
           var slope=sxx?Math.max(-0.5,Math.min(1,sxy/sxx)):0, napMid=med(P.map(function(q){return q[0]}));
           napEffect=Math.max(-30,Math.min(30,slope*(lastS.dur/MIN-napMid))); napSlope=slope; expected+=napEffect; } } }
+    if(expected!=null){ var lastNapM=lastS&&lastS.kind==='Nap'?lastS.dur/MIN:null, lk=like(since,lastNapM,kindNow==='Morning'); if(lk!=null){ expected=(expected+lk)/2;
+      sleepLo=since+Math.min(expected-5,like(since,lastNapM,kindNow==='Morning',.15))*MIN; sleepHi=since+Math.max(expected+5,like(since,lastNapM,kindNow==='Morning',.85))*MIN; } }
     if(expected!=null)nextSleep=since+expected*MIN;
   }
   // late afternoon: suggest bedtime instead of one more nap
   var isBedtime=false;
   if(state==='Awake'&&kindNow==='Day'&&nextSleep&&bedToday){
-    if(Math.max(nextSleep,n)>=bedToday-60*MIN){   // also when the nap time has passed and it is now close to bedtime: no nap at 19:45
+    if(Math.max(nextSleep,n)>=bedToday-75*MIN){   // also when the nap time has passed and it is now close to bedtime: no nap at 19:45
       var bedWW=blend(dayWW,own('Bedtime'));
-      nextSleep=Math.min(Math.max(since+bedWW*MIN,bedToday-45*MIN),bedToday+90*MIN); isBedtime=true;
+      var lb=like(since,lastS&&lastS.kind==='Nap'?lastS.dur/MIN:null,false), raw=since+(lb!=null?(bedWW+lb)/2:bedWW)*MIN;
+      nextSleep=Math.max(since+60*MIN,Math.min(raw+90*MIN,raw+0.2*(bedToday-raw))); isBedtime=true;   // his awake time, leaning a little towards his usual bedtime
+      if(sleepLo!=null){ sleepLo=Math.min(sleepLo,nextSleep-10*MIN); sleepHi=Math.max(sleepHi,nextSleep+10*MIN); }
     }
   }
   var vits=valid.filter(function(e){return e.type==='Vitamin'});
   var lastEntry=null; for(var j=ev.length-1;j>=0;j--){ if(ev[j].type!=='Undo'&&!ev[j].cancel){lastEntry=ev[j];break;} }
   return {S:S,vits:vits,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
-          nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,isNight:isNight,effNs:ns,
+          nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,like:like,sleepLo:sleepLo,sleepHi:sleepHi,isNight:isNight,effNs:ns,
           curKind:function(t){ if(state!=='Asleep') return ''; if(t-since>=LONG) return 'Night'; var pv=sleeps[sleeps.length-1]; return (isNight(since)&&!(pv&&pv.kind==='Night'&&morningNap(since,pv.end)))?'Night':'Nap'; },lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
 }
 
@@ -806,7 +819,16 @@ function nextFeedGap(t,n,longer){
 /* ---------- next feed, nap-aware: in the day he feeds when he wakes, not in the middle of a nap ---------- */
 // typical nap length for a nap starting at time s: the last nap before bedtime is shorter (in his data ~10 min),
 // so evening naps use the evening naps of the last 2 weeks; other naps keep the usual length
-function napLenFor(s,n,fallback,slept){
+function napLenFor(s,n,fallback,slept){ var a=napLenBase(s,n,fallback,slept), b=napLike(s,n,slept||0); return b==null?a:(a+b)/2; }
+// nap length by likeness: his naps of the last 4 weeks (longer than he has slept already), counting most those that are recent,
+// began around the same time of day and after about the same awake time; q picks another point of the spread than the middle
+function napLike(s,n,slept,q){ var T=minsOfDay(s), aw=null, L=[], sw=0, by={}; M.wakes.forEach(function(w){ by[w.end]=w.dur/MIN; });
+  if(by[s]!=null) aw=by[s]; else if(M.state==='Awake'&&s===M.nextSleep) aw=(s-M.since)/MIN;
+  M.sleeps.forEach(function(x){ if(x.kind!=='Nap'||x.dur<10*MIN||x.dur<=slept||x.end>n||x.start===s||x.start<n-28*DAY) return;
+    var d=minsOfDay(x.start)-T, e=aw!=null&&by[x.start]!=null?by[x.start]-aw:0, g=Math.pow(2,-(s-x.start)/DAY/5)*Math.exp(-d*d/16200-e*e/1800)+1e-9; L.push([x.dur,g]); sw+=g; });
+  if(L.length<4) return null; L.sort(function(a,b){return a[0]-b[0]});
+  for(var i=0,c=0;i<L.length;i++){ c+=L[i][1]; if(c>=(q||.5)*sw) return L[i][0]; } return L[L.length-1][0]; }
+function napLenBase(s,n,fallback,slept){
   var bed=(M.bedAvg!=null?M.bedAvg:toMin(M.S.nightStart)), evStart=bed-130, m=minsOfDay(s), eve=m>=evStart&&m<bed;
   function mid(a){ a=a.slice().sort(function(x,y){return x-y}); var k=Math.floor(a.length/2); return a.length%2?a[k]:(a[k-1]+a[k])/2; }
   var cur=null; M.sleeps.forEach(function(x){ if(x.start===s) cur=x; }); var place=cur&&cur.place||(s===M.since&&M.state==='Asleep'&&M.sinceEv&&M.sinceEv.place)||'';
@@ -1256,7 +1278,7 @@ function bigDur(ms){
 }
 function dayName(t){
   var d0=startOfDay(now()),d=startOfDay(t);
-  if(d===d0)return 'Today'; if(d===d0-DAY)return 'Yesterday';
+  if(d===d0)return 'Today'; if(d===startOfDay(d0-12*HOUR))return 'Yesterday';
   return new Date(t).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
 }
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -1313,7 +1335,7 @@ function build(data){
     if(j>0){ var pv=sleeps[j-1]; if(x.start-pv.end<=75*MIN&&pv.dur>=15*MIN&&minsOfDay(pv.start)>=17*60+45&&x.start-pv.start<=4*HOUR){ pv.bed=true; j--; } }
     x.bedStart=sleeps[j].start; if(x.start>=startOfDay(now())-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
   var bAvg=null;
-  if(bedStarts.length){ bAvg=bedStarts.reduce(function(a,b){return a+b},0)/bedStarts.length; if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
+  if(bedStarts.length){ var bs=bedStarts.slice(-4); bAvg=bs.reduce(function(a,b){return a+b},0)/bs.length; /* the last 4 evenings: a longer average trails when his bedtime moves */ if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
   // a morning nap: from 05:00, still inside the night hours, but after he was properly up (45 min+) from a night sleep
   function morningNap(st,prevEnd){ var m=minsOfDay(st); return m>=5*60&&m<12*60&&prevEnd!=null&&st-prevEnd>=45*MIN; }
   sleeps.forEach(function(x,i){ var pv=sleeps[i-1]; x.kind=(x.long||x.bed||(isNight(x.start)&&!(pv&&(pv.long||pv.kind==='Night')&&morningNap(x.start,pv.end))))?'Night':'Nap'; });
@@ -1340,10 +1362,18 @@ function build(data){
       up=last.filter(function(x){return x>bf}).length, dn=last.filter(function(x){return x<bf}).length;
       if((up===K||dn===K)&&Math.abs(lm-bf)>=Math.max(SHIFT_MIN,SHIFT_PCT*bf)) v=lm; }
     return {n:wk.length, avg:v}; }
+  // awake time by likeness: his own awake times of the last 3 weeks, counting most those that are recent, began around
+  // the same time of day and followed a nap of about the same length. q (0-1) gives that point of the spread instead of the average
+  function like(t,napMin,morn,q){ var L=[], s=0, sw=0, T=minsOfDay(t);
+    wakes.forEach(function(w){ if(w.kind==='Night'||(w.kind==='Morning')!==!!morn||w.dur<30*MIN||w.dur>6*HOUR||w.end>t||w.start<t-21*DAY) return;
+      var p=sleepEnding(w.start), pn=p&&p.kind==='Nap'?p.dur/MIN:null, d=minsOfDay(w.start)-T, e=pn!=null&&napMin!=null?pn-napMin:0;
+      var g=Math.pow(2,-(t-w.start)/DAY/3)*Math.exp(-d*d/7200-e*e/1800)+1e-9; L.push([w.dur/MIN,g]); s+=g*w.dur/MIN; sw+=g; });
+    if(L.length<8) return null; if(q==null) return s/sw;
+    L.sort(function(a,b){return a[0]-b[0]}); for(var i=0,c=0;i<L.length;i++){ c+=L[i][1]; if(c>=q*sw) return L[i][0]; } return L[L.length-1][0]; }
   function blend(base,o){ if(!o.n)return base; var w=Math.min(1,o.n/S.trustN); return (1-w)*base+w*o.avg; }
   var dayWW=blend(typical,own('Day')), mornWW=blend(typical*S.morningPct,own('Morning'));
   var bedToday=bAvg!=null?startOfDay(n)+bAvg*MIN:null;
-  var kindNow='', expected=null, nextSleep=null, napEffect=0, napSlope=null, shortNap=lastSleepKind==='Nap'&&lastSleepDur<S.shortNap*MIN;
+  var kindNow='', expected=null, nextSleep=null, sleepLo=null, sleepHi=null, napEffect=0, napSlope=null, shortNap=lastSleepKind==='Nap'&&lastSleepDur<S.shortNap*MIN;
   if(state==='Awake'){
     var mNow=minsOfDay(n);
     if(lastSleepKind==='Night'){
@@ -1360,20 +1390,24 @@ function build(data){
           P.forEach(function(q){sxy+=(q[0]-mx)*(q[1]-my); sxx+=(q[0]-mx)*(q[0]-mx)});
           var slope=sxx?Math.max(-0.5,Math.min(1,sxy/sxx)):0, napMid=med(P.map(function(q){return q[0]}));
           napEffect=Math.max(-30,Math.min(30,slope*(lastS.dur/MIN-napMid))); napSlope=slope; expected+=napEffect; } } }
+    if(expected!=null){ var lastNapM=lastS&&lastS.kind==='Nap'?lastS.dur/MIN:null, lk=like(since,lastNapM,kindNow==='Morning'); if(lk!=null){ expected=(expected+lk)/2;
+      sleepLo=since+Math.min(expected-5,like(since,lastNapM,kindNow==='Morning',.15))*MIN; sleepHi=since+Math.max(expected+5,like(since,lastNapM,kindNow==='Morning',.85))*MIN; } }
     if(expected!=null)nextSleep=since+expected*MIN;
   }
   // late afternoon: suggest bedtime instead of one more nap
   var isBedtime=false;
   if(state==='Awake'&&kindNow==='Day'&&nextSleep&&bedToday){
-    if(Math.max(nextSleep,n)>=bedToday-60*MIN){   // also when the nap time has passed and it is now close to bedtime: no nap at 19:45
+    if(Math.max(nextSleep,n)>=bedToday-75*MIN){   // also when the nap time has passed and it is now close to bedtime: no nap at 19:45
       var bedWW=blend(dayWW,own('Bedtime'));
-      nextSleep=Math.min(Math.max(since+bedWW*MIN,bedToday-45*MIN),bedToday+90*MIN); isBedtime=true;
+      var lb=like(since,lastS&&lastS.kind==='Nap'?lastS.dur/MIN:null,false), raw=since+(lb!=null?(bedWW+lb)/2:bedWW)*MIN;
+      nextSleep=Math.max(since+60*MIN,Math.min(raw+90*MIN,raw+0.2*(bedToday-raw))); isBedtime=true;   // his awake time, leaning a little towards his usual bedtime
+      if(sleepLo!=null){ sleepLo=Math.min(sleepLo,nextSleep-10*MIN); sleepHi=Math.max(sleepHi,nextSleep+10*MIN); }
     }
   }
   var vits=valid.filter(function(e){return e.type==='Vitamin'});
   var lastEntry=null; for(var j=ev.length-1;j>=0;j--){ if(ev[j].type!=='Undo'&&!ev[j].cancel){lastEntry=ev[j];break;} }
   return {S:S,vits:vits,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
-          nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,isNight:isNight,effNs:ns,
+          nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,like:like,sleepLo:sleepLo,sleepHi:sleepHi,isNight:isNight,effNs:ns,
           curKind:function(t){ if(state!=='Asleep') return ''; if(t-since>=LONG) return 'Night'; var pv=sleeps[sleeps.length-1]; return (isNight(since)&&!(pv&&pv.kind==='Night'&&morningNap(since,pv.end)))?'Night':'Nap'; },lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
 }
 
@@ -1454,7 +1488,7 @@ function render(){
   $('undoBtn').className='undo'+(undoArmed>n?' arm':'');
 }
 function stat(k,v){return '<div class="stat"><div class="k">'+k+'</div><div class="v">'+esc(v)+'</div></div>'}
-function label(e){return e.type==='Feed'?(e.side||'Feed'):e.type==='Asleep'?'Asleep':e.type==='Awake'?'Awake':e.type}
+function label(e){return e.type==='Feed'?(e.side||'Feed'):e.type==='Asleep'?'Asleep':e.type==='Awake'?'Awake':e.type==='Vitamin'?'Vitamin D':e.type}
 
 function renderTimeline(n){
   var a=n-DAY, pc=function(t){return Math.max(0,Math.min(100,(t-a)/DAY*100))}, h='';
@@ -1934,7 +1968,16 @@ function nextFeedGap(t,n,longer){
 /* ---------- next feed, nap-aware: in the day he feeds when he wakes, not in the middle of a nap ---------- */
 // typical nap length for a nap starting at time s: the last nap before bedtime is shorter (in his data ~10 min),
 // so evening naps use the evening naps of the last 2 weeks; other naps keep the usual length
-function napLenFor(s,n,fallback,slept){
+function napLenFor(s,n,fallback,slept){ var a=napLenBase(s,n,fallback,slept), b=napLike(s,n,slept||0); return b==null?a:(a+b)/2; }
+// nap length by likeness: his naps of the last 4 weeks (longer than he has slept already), counting most those that are recent,
+// began around the same time of day and after about the same awake time; q picks another point of the spread than the middle
+function napLike(s,n,slept,q){ var T=minsOfDay(s), aw=null, L=[], sw=0, by={}; M.wakes.forEach(function(w){ by[w.end]=w.dur/MIN; });
+  if(by[s]!=null) aw=by[s]; else if(M.state==='Awake'&&s===M.nextSleep) aw=(s-M.since)/MIN;
+  M.sleeps.forEach(function(x){ if(x.kind!=='Nap'||x.dur<10*MIN||x.dur<=slept||x.end>n||x.start===s||x.start<n-28*DAY) return;
+    var d=minsOfDay(x.start)-T, e=aw!=null&&by[x.start]!=null?by[x.start]-aw:0, g=Math.pow(2,-(s-x.start)/DAY/5)*Math.exp(-d*d/16200-e*e/1800)+1e-9; L.push([x.dur,g]); sw+=g; });
+  if(L.length<4) return null; L.sort(function(a,b){return a[0]-b[0]});
+  for(var i=0,c=0;i<L.length;i++){ c+=L[i][1]; if(c>=(q||.5)*sw) return L[i][0]; } return L[L.length-1][0]; }
+function napLenBase(s,n,fallback,slept){
   var bed=(M.bedAvg!=null?M.bedAvg:toMin(M.S.nightStart)), evStart=bed-130, m=minsOfDay(s), eve=m>=evStart&&m<bed;
   function mid(a){ a=a.slice().sort(function(x,y){return x-y}); var k=Math.floor(a.length/2); return a.length%2?a[k]:(a[k-1]+a[k])/2; }
   var cur=null; M.sleeps.forEach(function(x){ if(x.start===s) cur=x; }); var place=cur&&cur.place||(s===M.since&&M.state==='Asleep'&&M.sinceEv&&M.sinceEv.place)||'';
@@ -2166,8 +2209,12 @@ function planNaps(n){
   else if(M.state==='Asleep'&&M.curKind(n)==='Nap'){ var we=Math.max(n+5*MIN,M.since+napLenFor(M.since,n,nl,n-M.since)); out.push({t:n,e:we,wake:true}); t=we+ww; }
   else if(M.state==='Awake'&&M.isBedtime&&M.nextSleep&&M.kindNow!=='Night'){ out.push({t:Math.max(M.nextSleep,n),e:startOfDay(n)+DAY,bed:true,next:true}); return out; }
   else return out;
-  for(var k=0;k<4&&t+20*MIN<bedT-45*MIN;k++){ var l=L(t); out.push({t:t,e:Math.min(t+l,bedT)}); t+=l+ww; }
-  out.push({t:Math.max(bedT,t-ww,n),e:startOfDay(n)+DAY,bed:true});
+  // step through the day with the same awake and nap times, until the next sleep lands near bedtime
+  var lastE=out[out.length-1].e, lastL=(out[0].wake?lastE-M.since:lastE-out[0].t)/MIN, W=function(e,l){ var a=M.like?M.like(e,l,false):null; return a==null?ww:(a*MIN+ww)/2; };
+  t=lastE+W(lastE,lastL);
+  for(var k=0;k<5&&t<bedT-75*MIN;k++){ var l=L(t); out.push({t:t,e:t+l}); lastE=t+l; t=lastE+W(lastE,l/MIN); }
+  // bedtime: after the last nap it follows his awake time; earlier in the day the usual bedtime is the better guess
+  var bw=k<1?.5:k<2?.2:0; out.push({t:Math.max(bw*t+(1-bw)*bedT,lastE+30*MIN,n),e:startOfDay(n)+DAY,bed:true});
   return out;
 }
 function v3Usual(n){ // averages over the last 7 full days
@@ -2332,7 +2379,7 @@ function shift(id,mins){var v=readDt(id); if(!v)return; $(id).value=isoOf(parseL
 function nudges(id){return '<div class="chips">'+[-15,-5,-1,1,5,15].map(function(m){return '<button onclick="shift(\''+id+'\','+m+')">'+(m>0?'+':'−')+Math.abs(m)+' min</button>'}).join('')+'</div>'}
 function seg(id,opts,val){return '<div class="seg" id="'+id+'" data-v="'+val+'">'+opts.map(function(o){return '<button class="'+(o===val?'on':'')+'" onclick="pick(\''+id+'\',\''+o+'\')">'+o+'</button>'}).join('')+'</div>'}
 function pick(id,v){var el=$(id); el.setAttribute('data-v',v); Array.prototype.forEach.call(el.children,function(b){b.classList.toggle('on',b.textContent===v)}); if(el.onpick)el.onpick(v);}
-function openSheet(html){ $('sheetBody').innerHTML=html; $('ov').classList.add('on'); $('sheet').classList.add('on'); }
+function openSheet(html){ $('sheetBody').innerHTML=html; $('ov').classList.add('on'); $('sheet').classList.add('on'); $('sheet').scrollTop=0; }
 function closeSheet(){ $('ov').classList.remove('on'); $('sheet').classList.remove('on'); }
 /* pull a sheet down to close it (from the handle, or anywhere when it is scrolled to the top); also a close button */
 (function(){ var sh=document.getElementById('sheet'); if(!sh) return; var y0=0, dy=0, t0=0, on=false;
@@ -2641,6 +2688,9 @@ window.addEventListener('online',function(){ refresh(); });
     var upd=false;
     navigator.serviceWorker.addEventListener('message',function(e){ if(!e.data||e.data.type!=='babylog-update'||upd)return; upd=true;
       toast('<span class="tt">New version of the app</span><button onclick="location.reload()">Update</button>',8000,true); });
+    // and look once ourselves a little later: the notice above can get lost while the offline copy is being replaced
+    setTimeout(function(){ var mine=document.querySelector('meta[name="babylog-build"]').content, path=location.pathname; if(upd||!navigator.serviceWorker.controller) return;
+      fetch(path).then(function(r){ return r.text(); }).then(function(t){ var m=t.match(/name="babylog-build" content="([^"]+)"/); if(!upd&&m&&m[1]>mine){ upd=true; toast('<span class="tt">New version of the app</span><button onclick="location.reload()">Update</button>',8000,true); } }).catch(function(){}); },6000);
     document.addEventListener('visibilitychange',function(){ if(document.hidden&&upd&&!flushing) location.reload(); }); }
   // keep the last few errors so they can be looked at (Settings → bottom)
   window.addEventListener('error',function(e){ try{ var l=JSON.parse(localStorage.getItem('babylog_err')||'[]'); l.push(new Date().toISOString().slice(0,16)+' '+(e.message||'')+' @'+(e.lineno||'')); localStorage.setItem('babylog_err',JSON.stringify(l.slice(-5))); }catch(x){} });

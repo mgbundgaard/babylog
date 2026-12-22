@@ -2,13 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="babylog-build" content="2026-12-22a">
 <meta name="babylog-design" content="new">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Baby log">
-<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F5F5FA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#090A13" media="(prefers-color-scheme: dark)">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <link rel="apple-touch-icon" href="../icon-180.png">
 <link rel="icon" href="../icon-192.png">
@@ -62,224 +63,200 @@ function useSetup(){
 </script>
 <style>
 /* ======================================================================
-   Colours. The sky behind everything follows him: warm day when he is
-   awake, soft lilac while he naps, deep night sky at night. Night mode
-   (21–06, or the moon button) turns it all dim red.
+   One day on one dial. Saffron is feeding, indigo is sleep, everything
+   else is quiet. Midnight at the bottom, noon at the top.
+   Order: colours, base, header, notices, dial, now-row, chips, buttons,
+   day details, landscape, then the sheets.
    ====================================================================== */
 :root{
-  --ink:#1D1813; --ink2:#5A5047; --muted:#8E8378; --line:rgba(70,45,20,.11); --track:rgba(70,45,20,.09);
-  --glass:rgba(255,255,255,.62); --glass-b:rgba(255,255,255,.75); --glass-s:0 1px 1px rgba(70,45,20,.04),0 10px 30px rgba(70,45,20,.07);
-  --bg:#F5F2EE; --card:#FFFFFF; --card2:#F8F6F3; --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.05);
-  --sleep:#5753D6; --nap:#8C88EE; --sleep-t:rgba(87,83,214,.12);
-  --feed:#DF5F2D; --feed-t:rgba(223,95,45,.12); --on-feed:#fff;
-  --ok:#1C9752; --ok-t:rgba(28,151,82,.12); --warn:#C27200; --warn-t:rgba(194,114,0,.13); --bad:#D3303A; --bad-t:rgba(211,48,58,.11);
-  --sky1:#FFE3CC; --sky2:#FFF7EE; --b1:#FFB07A; --b2:#FFD97A; --b3:#FFB3C4; --star:#6B5FD0; --stars:0;
-  color-scheme:light;
+  --bg:#F5F5FA; --card:#FFFFFF; --card2:#F3F3F9; --ink:#14152B; --ink2:#45476A; --muted:#696B8D; --line:rgba(24,26,72,.11); --track:#E6E7F2;
+  --feed:#F2A01D; --feed-ink:#A86200; --on-feed:#2A1A00; --feed-t:rgba(242,160,29,.18);
+  --sleep:#4541C4; --nap:#7C79EA; --on-sleep:#FFFFFF; --sleep-t:rgba(69,65,196,.12); --plan:rgba(69,65,196,.17);
+  --ok:#17864A; --ok-t:rgba(23,134,74,.12); --warn:#B25E00; --warn-t:rgba(200,110,0,.13); --bad:#C92A36; --bad-t:rgba(201,42,54,.11);
+  --glow:rgba(242,170,60,.16); --shadow:0 1px 2px rgba(20,21,60,.05),0 8px 24px rgba(20,21,60,.06);
+  --day1:#FFD489; --day2:#CFE3FF; --dusk:#F39A7B; --night1:#34309A;
+  --num:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --txt:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --sab:env(safe-area-inset-bottom); --topgap:10px; color-scheme:light;
 }
-html.sky-nap{
-  --ink:#191736; --ink2:#4E4B79; --muted:#827FA8; --line:rgba(45,35,130,.10); --track:rgba(45,35,130,.08);
-  --glass:rgba(255,255,255,.55); --glass-b:rgba(255,255,255,.7); --glass-s:0 1px 1px rgba(45,35,130,.04),0 10px 30px rgba(45,35,130,.08);
-  --sky1:#E2DEFF; --sky2:#F6F4FF; --b1:#B3AAFF; --b2:#A9CBFF; --b3:#E4B8FF; --star:#7067E0; --stars:.55;
-}
+html.sky-nap,html.sky-night{ --glow:rgba(92,88,230,.17) }
 @media (prefers-color-scheme: dark){
   :root{
-    --ink:#F6EFE7; --ink2:#CFC3B6; --muted:#9A8E81; --line:rgba(255,240,220,.10); --track:rgba(255,240,220,.10);
-    --glass:rgba(255,255,255,.065); --glass-b:rgba(255,255,255,.09); --glass-s:none;
-    --bg:#0C0B0A; --card:#1B1917; --card2:#24211E; --shadow:none;
-    --sleep:#8E8AFF; --nap:#6763D8; --sleep-t:rgba(142,138,255,.16); --feed:#FF8A5A; --feed-t:rgba(255,138,90,.15); --on-feed:#1E0D06;
-    --ok:#40CC7C; --ok-t:rgba(64,204,124,.14); --warn:#FFB443; --warn-t:rgba(255,180,67,.15); --bad:#FF6268; --bad-t:rgba(255,98,104,.15);
-    --sky1:#24170F; --sky2:#0B0908; --b1:#7E3B17; --b2:#5F4512; --b3:#64213A; --star:#FFE7C7; --stars:0; color-scheme:dark }
-  html.sky-nap{ --ink:#EFEDFF; --ink2:#C3C0EE; --muted:#8E8BB8; --line:rgba(200,195,255,.11); --track:rgba(200,195,255,.10);
-    --glass:rgba(255,255,255,.06); --glass-b:rgba(255,255,255,.09); --bg:#0B0A16; --card:#181630; --card2:#211F3B;
-    --sky1:#1B1640; --sky2:#09081A; --b1:#4B3CB0; --b2:#22479A; --b3:#5E2B8F; --star:#D9D6FF; --stars:.8 }
+    --bg:#090A13; --card:#141629; --card2:#1C1F36; --ink:#F3F3FF; --ink2:#BDBFDD; --muted:#8C8EB2; --line:rgba(205,208,255,.12); --track:#22253E;
+    --feed:#FFB648; --feed-ink:#FFC56E; --feed-t:rgba(255,182,72,.17); --sleep:#8F8BFF; --nap:#6F6BE6; --on-sleep:#0C0B2A; --sleep-t:rgba(143,139,255,.17); --plan:rgba(143,139,255,.24);
+    --ok:#45CE82; --ok-t:rgba(69,206,130,.15); --warn:#FFB454; --warn-t:rgba(255,180,84,.15); --bad:#FF6B72; --bad-t:rgba(255,107,114,.15);
+    --glow:rgba(255,170,70,.10); --shadow:none; --day1:#E3A94B; --day2:#51689B; --dusk:#B4604F; --night1:#2B2885; color-scheme:dark }
+  html.sky-nap,html.sky-night{ --glow:rgba(112,107,255,.17) }
 }
-html.sky-night{
-  --ink:#ECEBFF; --ink2:#BFC0EA; --muted:#8486B4; --line:rgba(190,195,255,.11); --track:rgba(190,195,255,.10);
-  --glass:rgba(255,255,255,.06); --glass-b:rgba(255,255,255,.09); --glass-s:none;
-  --bg:#080A18; --card:#14172C; --card2:#1C2038; --shadow:none;
-  --sleep:#9C99FF; --nap:#6E6BDD; --sleep-t:rgba(156,153,255,.16); --feed:#FF8E63; --feed-t:rgba(255,142,99,.15); --on-feed:#1E0D06;
-  --ok:#44CF80; --ok-t:rgba(68,207,128,.14); --warn:#FFB64A; --warn-t:rgba(255,182,74,.15); --bad:#FF656B; --bad-t:rgba(255,101,107,.15);
-  --sky1:#111634; --sky2:#04050D; --b1:#2E3B8C; --b2:#1C2C6C; --b3:#45287A; --star:#FFFFFF; --stars:1; color-scheme:dark }
+/* the red night light (21–06, or from the menu): dim, no blue at all */
 html.night{
-  --ink:#E2826F; --ink2:#C46A59; --muted:#874539; --line:rgba(226,130,111,.13); --track:rgba(226,130,111,.11);
-  --glass:rgba(226,130,111,.05); --glass-b:rgba(226,130,111,.09); --glass-s:none;
-  --bg:#000; --card:#100504; --card2:#180807; --shadow:none;
-  --sleep:#C65E4A; --nap:#93463A; --sleep-t:rgba(198,94,74,.16); --feed:#E27657; --feed-t:rgba(226,118,87,.15); --on-feed:#140504;
-  --ok:#B57449; --ok-t:rgba(181,116,73,.15); --warn:#DA8A4A; --warn-t:rgba(218,138,74,.15); --bad:#EE5E49; --bad-t:rgba(238,94,73,.16);
-  --sky1:#070100; --sky2:#000; --b1:#2A0A05; --b2:#1C0603; --b3:#240804; --star:#C65E4A; --stars:.45; color-scheme:dark }
+  --bg:#000; --card:#110605; --card2:#1A0A08; --ink:#E58A76; --ink2:#C26E5D; --muted:#94503F; --line:rgba(229,138,118,.15); --track:#22100D;
+  --feed:#E07B55; --feed-ink:#E07B55; --on-feed:#170603; --feed-t:rgba(224,123,85,.15); --sleep:#B4553F; --nap:#8A4334; --on-sleep:#150504; --sleep-t:rgba(180,85,63,.18); --plan:rgba(180,85,63,.24);
+  --ok:#B57449; --ok-t:rgba(181,116,73,.15); --warn:#E0914E; --warn-t:rgba(224,145,78,.14); --bad:#F0604B; --bad-t:rgba(240,96,75,.16);
+  --glow:rgba(120,30,15,.13); --shadow:none; --day1:#5E2A1C; --day2:#3A1812; --dusk:#6E2F20; --night1:#2A0E0A; color-scheme:dark }
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html,body{margin:0;color:var(--ink);
-  font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
-html{background:var(--bg)} body{background:transparent}
+html{background:var(--bg)}
+html,body{margin:0;color:var(--ink);font:16px/1.35 var(--txt);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+body{background:transparent}
 button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid color-mix(in srgb,var(--sleep) 60%,transparent);outline-offset:2px}
 svg{display:block}
-.num{font-variant-numeric:tabular-nums}
+.sky{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(120vmin 120vmin at 50% 40%,var(--glow),transparent 70%);transition:opacity .8s}
+/* on the home screen iOS blurs what sits right under the clock, so the header starts a little lower */
+@media (display-mode: standalone){ :root{--topgap:24px} }
+.app{max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + var(--topgap)) 18px calc(var(--bottom,140px) + 8px)}
 
-
-/* ---------- calm background: one soft gradient that changes with his state ---------- */
-.sky{position:fixed;inset:0;z-index:-1;background:linear-gradient(180deg,var(--sky1) 0%,var(--sky2) 70%);transition:opacity 1s}
-html.night .sky{background:#000}
-.app{max-width:540px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 10px) 16px calc(var(--bottom,120px) + 24px)}
-.glass,.card2{background:var(--glass);border:1px solid var(--glass-b);box-shadow:var(--glass-s);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);border-radius:22px}
-@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-
-/* ---------- the two tiles: feed on the left, sleep on the right ---------- */
-.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
-.tile{position:relative;padding:14px 14px 13px;min-width:0;display:flex;flex-direction:column;animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
-.tile.sleep{animation-delay:.06s}
-.tile::before{content:"";position:absolute;left:14px;right:14px;top:0;height:3px;border-radius:0 0 3px 3px;background:var(--c)}
-.tile.feed{--c:var(--feed)} .tile.sleep{--c:var(--sleep)} .tile.sleep.awake{--c:var(--warn)}
-.t-lab{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-top:4px}
-.t-lab .ti{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c);flex:none}
-.t-lab .ti svg{width:13px;height:13px}
-.tile.sleep.awake .ti svg{animation:spin 18s linear infinite}
-.tile.sleep.asleep .ti svg{animation:rock 4.5s ease-in-out infinite}
-.tile.feed .ti svg{animation:bob 3s ease-in-out infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-@keyframes rock{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(10deg)}}
-@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px) scale(1.08)}}
-.t-big{font-size:36px;font-weight:700;letter-spacing:-.04em;line-height:1.05;margin-top:9px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.t-big small{font-size:17px;font-weight:600;color:var(--muted);letter-spacing:0;margin:0 3px 0 1px}
-.t-big .sc{font-size:15px;font-weight:600;color:var(--muted);letter-spacing:0;margin-left:2px;display:inline-block;min-width:1.5em;font-variant-numeric:tabular-nums}
-.t-meta{font-size:13.5px;color:var(--muted);margin-top:3px;font-weight:500;min-height:19px}
-.t-next{margin-top:12px;padding-top:11px;border-top:1px solid var(--line)}
-.t-next>span{display:block;font-size:12px;font-weight:700;color:var(--muted)}
-.t-next>b{display:block;font-size:23px;font-weight:700;letter-spacing:-.03em;margin-top:1px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.t-next>em{display:block;font-style:normal;font-size:13.5px;font-weight:600;color:var(--ink2)}
-.tile.soon .t-next>em{color:var(--c)}
-.t-next.warn>b,.t-next.warn>em{color:var(--warn)} .t-next.bad>b,.t-next.bad>em{color:var(--bad)}
-.prog{position:relative;height:5px;border-radius:3px;background:var(--track);margin-top:10px}
-.prog i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--pc,var(--c));transition:width .8s cubic-bezier(.2,.8,.2,1)}
-.prog i::after{content:"";position:absolute;right:-4px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--pc,var(--c));animation:glow 2.2s ease-in-out infinite}
-@keyframes glow{0%,100%{box-shadow:0 0 0 3px color-mix(in srgb,var(--pc,var(--c)) 22%,transparent)}50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--pc,var(--c)) 6%,transparent)}}
-.prog.warn{--pc:var(--warn)} .prog.bad{--pc:var(--bad)}
-.side{display:flex;align-items:center;gap:8px;margin-top:11px;font-size:13.5px;color:var(--ink2);font-weight:600}
-.side .pill{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--feed);color:var(--on-feed);font-weight:800;font-size:12.5px}
-.tile.feed.warn,.tile.feed.bad{animation:rise .5s both,due 2.4s ease-in-out .5s infinite}
-@keyframes due{0%,100%{box-shadow:var(--glass-s),0 0 0 0 color-mix(in srgb,var(--feed) 0%,transparent)}50%{box-shadow:var(--glass-s),0 0 0 6px color-mix(in srgb,var(--feed) 24%,transparent)}}
-.live{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-left:auto;animation:pulse 2s ease-out infinite}
-@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 55%,transparent)}100%{box-shadow:0 0 0 9px color-mix(in srgb,var(--c) 0%,transparent)}}
-
-/* ---------- vitamin D ---------- */
-.vitr{display:flex;align-items:center;gap:12px;margin-top:10px;padding:10px 14px;border-radius:18px;background:var(--glass);border:1px solid var(--glass-b);width:100%;text-align:left}
-.vitr .vi{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--ok-t);color:var(--ok);flex:none}
-.vitr .vi svg{width:15px;height:15px}
-.vitr .vt{flex:1;font-size:14.5px;font-weight:650} .vitr .vt span{display:block;font-size:12.5px;color:var(--muted);font-weight:500}
-.vitr.late .vi{background:var(--warn-t);color:var(--warn)} .vitr.late .vt span{color:var(--warn);font-weight:600}
-.vitr .give{border:0;border-radius:999px;background:var(--ok);color:#fff;font-weight:700;font-size:14.5px;padding:8px 15px}
-
-/* ---------- today: feed and sleep on two lanes, one clock ---------- */
-.card2{padding:14px 14px 12px;margin-top:12px;animation:rise .5s .12s cubic-bezier(.2,.8,.2,1) both}
-.c-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 2px 10px}
-.c-h b{font-size:18px;font-weight:800;letter-spacing:-.02em}
-.c-h span{font-size:12.5px;color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
-.tl{position:relative;-webkit-user-select:none;user-select:none;touch-action:manipulation;cursor:pointer}
-.lane-l{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 2px 4px}
-.lane{position:relative;height:30px;border-radius:9px;background:var(--track);overflow:hidden;margin-bottom:10px}
-.lane .g{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
-.lane .s{position:absolute;top:0;bottom:0;background:var(--sleep);border-radius:5px;transform-origin:left;animation:grow .7s cubic-bezier(.2,.8,.2,1) both}
-.lane .s.nap{background:var(--nap)}
-.lane .s.live{animation:grow .7s both,breathe 2.4s ease-in-out .7s infinite}
-@keyframes grow{from{transform:scaleX(0)}to{transform:none}}
-@keyframes breathe{50%{filter:brightness(1.25)}}
-.lane .p{position:absolute;top:4px;bottom:4px;border-radius:5px;border:1.5px dashed color-mix(in srgb,var(--sleep) 60%,transparent);background:color-mix(in srgb,var(--sleep) 7%,transparent)}
-.lane .f{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--feed);box-shadow:0 0 0 2.5px var(--card);animation:dotin .5s cubic-bezier(.3,1.5,.5,1) both}
-@keyframes dotin{from{transform:scale(0)}to{transform:none}}
-.lane .f.next{background:none;border:2px dashed var(--feed);box-shadow:none;animation:none}
-.nowline{position:absolute;top:14px;bottom:20px;width:2px;margin-left:-1px;border-radius:1px;background:var(--ink);pointer-events:none}
-.nowline::before{content:"";position:absolute;top:-4px;left:-3px;width:8px;height:8px;border-radius:50%;background:var(--ink)}
-.tl-ax{position:relative;height:14px;margin:-3px 0 0;font-size:10.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-.tl-ax span{position:absolute;transform:translateX(-50%)} .tl-ax span:first-child{transform:none} .tl-ax span:last-child{transform:translateX(-100%)}
-.key{display:flex;flex-wrap:wrap;gap:4px 14px;margin:10px 2px 0;font-size:12px;color:var(--muted);font-weight:600}
-.key span{display:flex;align-items:center;gap:6px}
-.key i{width:10px;height:10px;border-radius:50%;background:var(--feed);display:inline-block}
-.key i.s{border-radius:3px;background:var(--sleep)} .key i.p{border-radius:3px;background:none;border:1.5px dashed var(--sleep)}
-.tl-msg{min-height:22px;margin:8px 2px 0;font-size:14.5px;font-weight:650;color:var(--ink);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.tl-msg:empty{display:none}
-.tl-msg.in{animation:rise .3s both}
-.tl-msg button{border:0;border-radius:999px;padding:5px 12px;font-weight:700;font-size:13px;background:var(--track);color:var(--ink2)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;padding-top:11px;border-top:1px solid var(--line)}
-.stats div b{display:block;font-size:19px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
-.stats div span{font-size:12px;color:var(--muted);font-weight:600} .stats div small{display:block;font-size:11.5px;color:var(--muted)}
-
-/* ---------- the log ---------- */
-.lr{position:relative;display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:9px 2px;text-align:left;color:var(--ink);border-top:1px solid var(--line)}
-.lr:first-of-type{border-top:0}
-.lr .tm{width:46px;flex:none;font-size:14.5px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink2)}
-.lr .mk{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c)}
-.lr .mk svg{width:15px;height:15px}
-.lr .tx{flex:1;min-width:0} .lr .tx b{display:block;font-size:15px;font-weight:650;letter-spacing:-.01em}
-.lr .tx span{display:block;font-size:13px;color:var(--muted);margin-top:1px}
-.lr.feed{--c:var(--feed)} .lr.sleep{--c:var(--sleep)} .lr.nap{--c:var(--nap)} .lr.vit{--c:var(--ok)}
-.lr .chev{color:var(--muted);opacity:.6;font-size:18px}
-.lr.enter{animation:enter .7s cubic-bezier(.2,.9,.25,1.2)}
-@keyframes enter{from{opacity:0;transform:translateY(-14px) scale(.97)}to{opacity:1;transform:none}}
-.lr.enter .mk{animation:flash 1.4s ease-out}
-@keyframes flash{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}100%{box-shadow:0 0 0 14px color-mix(in srgb,var(--c) 0%,transparent)}}
-.lr.isnow .mk{animation:pulse 2s ease-out infinite}
-.empty{color:var(--muted);font-size:14.5px;padding:8px 2px}
-
-/* ---------- earlier days: the same two lanes, small ---------- */
-.dayr{display:block;width:100%;border:0;background:none;padding:11px 2px 10px;text-align:left;color:var(--ink);border-top:1px solid var(--line)}
-.dayr:first-of-type{border-top:0}
-.dayr .dh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:7px}
-.dayr .dh b{font-size:15px;font-weight:700} .dayr .dh span{font-size:12px;color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
-.mini{position:relative;height:8px;border-radius:4px;background:var(--track);overflow:hidden;margin-bottom:4px}
-.mini .s{position:absolute;top:0;bottom:0;background:var(--sleep);border-radius:2px} .mini .s.nap{background:var(--nap)}
-.mini.fl{height:10px;background:none;border-bottom:0;margin-bottom:0}
-.mini.fl .f{position:absolute;top:1px;width:3px;height:8px;margin-left:-1.5px;border-radius:1.5px;background:var(--feed)}
-.dayr.open .dh b::after{content:" ▾";color:var(--muted)} .dayr:not(.open) .dh b::after{content:" ▸";color:var(--muted)}
-.dlist{padding:0 0 6px;animation:rise .3s both}
-.more-days{display:block;margin:16px auto 4px;border:1px solid var(--glass-b);background:var(--glass);border-radius:999px;padding:10px 18px;font-weight:700;font-size:14.5px;color:var(--ink2)}
-/* ---------- top ---------- */
+/* ---------- header ---------- */
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
 .who{min-width:0}
-.who b{display:block;font-size:15px;font-weight:700;letter-spacing:-.01em}
-.who .sub2{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);font-weight:600;white-space:nowrap}
-.sync{display:inline-flex;align-items:center;gap:5px;border:0;background:none;color:inherit;font-size:13px;font-weight:600;padding:14px 8px;margin:-14px -8px}
+.who b{display:block;font:700 20px/1.2 var(--num);letter-spacing:-.01em;white-space:nowrap}
+.who .sub2{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--muted);font-weight:500;white-space:nowrap;margin-top:1px}
+.sync{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:inherit;font-size:14px;font-weight:500;padding:13px 10px;margin:-13px -10px}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--ok)} .dot.busy{background:var(--warn);animation:blink 1s ease-in-out infinite} .dot.err{background:var(--bad)}
 @keyframes blink{50%{opacity:.3}}
-.tb{display:flex;gap:8px}
-.ib{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;padding:0;color:var(--ink2);border:1px solid var(--glass-b);background:var(--glass);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
-.ib svg{width:19px;height:19px}
-html.night #moonBtn{color:var(--sleep)}
+.tb{display:flex;gap:8px;margin-right:-4px}
+.ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;padding:0;color:var(--ink2);border:0;background:var(--card);box-shadow:var(--shadow)}
+.ib svg{width:21px;height:21px} .ib:active{transform:scale(.94)}
 
 /* ---------- notices ---------- */
-.notice{--c:var(--sleep);padding:15px 16px;margin:18px 0 0;border-radius:22px;background:var(--glass);border:1.5px solid color-mix(in srgb,var(--c) 40%,transparent);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);animation:rise .5s cubic-bezier(.2,.8,.2,1)}
+.notice{--c:var(--sleep);padding:14px 16px;margin:12px 0 0;border-radius:18px;background:color-mix(in srgb,var(--c) 11%,var(--card));animation:rise .35s cubic-bezier(.2,.8,.2,1)}
 .notice.warn{--c:var(--warn)}
-.n-t{font-size:16px;font-weight:700} .n-s{font-size:14px;color:var(--ink2);margin-top:3px}
+.n-t{font-size:16px;font-weight:650;line-height:1.3} .n-s{font-size:14.5px;color:var(--ink2);margin-top:2px}
 .n-b{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.n-b button{border:0;border-radius:999px;padding:9px 14px;font-size:14.5px;font-weight:700;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)}
-.n-b button.pri{background:var(--c);color:#fff} html.night .n-b button.pri{color:var(--on-feed)}
-.n-b button.skip{background:none;color:var(--muted);margin-left:auto}
-@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.n-b button{border:0;border-radius:12px;padding:10px 14px;font-size:15px;font-weight:600;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--ink)}
+.n-b button.pri{background:var(--c);color:var(--bg)}
+.n-b button.skip{background:none;color:var(--ink2);margin-left:auto;padding-right:4px}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 
-/* ---------- the buttons, floating at the bottom ---------- */
-.actions{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:0 12px calc(env(safe-area-inset-bottom) + 10px);pointer-events:none}
-.acts-in{max-width:540px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr 1.75fr 48px;gap:7px;padding:7px;border-radius:30px;pointer-events:auto;
-  background:var(--glass);border:1px solid var(--glass-b);box-shadow:0 12px 40px rgba(0,0,0,.14);-webkit-backdrop-filter:blur(26px) saturate(170%);backdrop-filter:blur(26px) saturate(170%)}
-@media (prefers-color-scheme: light){ html.sky-day:not(.night) .acts-in{background:rgba(255,255,255,.72)} }
-.ab{position:relative;border:0;border-radius:22px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 6px;background:var(--glass);color:var(--ink);transition:transform .15s cubic-bezier(.3,.7,.4,1.5),background .3s;min-width:0}
-.ab:active{transform:scale(.92)}
-.ab b{font-size:17px;font-weight:750;letter-spacing:-.01em;line-height:1.1;white-space:nowrap}
-.ab small{font-size:11.5px;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;margin-top:2px}
-.ab.feed b{color:var(--feed)}
-.ab.feed.on{background:var(--feed);color:var(--on-feed)} .ab.feed.on b{color:var(--on-feed)} .ab.feed.on small{color:color-mix(in srgb,var(--on-feed) 85%,transparent)}
-.ab.feed.on::after{content:"";position:absolute;inset:-3px;border-radius:25px;border:2px solid var(--feed);opacity:0;animation:halo 2.6s ease-out infinite}
-@keyframes halo{0%{opacity:.7;transform:scale(.96)}100%{opacity:0;transform:scale(1.08)}}
-.ab.sleep{flex-direction:row;gap:8px;background:var(--sleep);color:#fff}
-.ab.sleep b{color:#fff} .ab.sleep small{color:rgba(255,255,255,.8)} .ab.sleep .dtx{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
-.ab.sleep svg{width:20px;height:20px;flex:none}
-html.night .ab.sleep,html.night .ab.sleep b{color:var(--on-feed)} html.night .ab.sleep small{color:color-mix(in srgb,var(--on-feed) 80%,transparent)}
-.ab.more svg{width:22px;height:22px;color:var(--ink2)}
-html.night .ab{min-height:74px}
-.pop{position:fixed;z-index:70;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;display:grid;place-items:center;background:var(--ok);color:#fff;pointer-events:none;animation:pop .95s cubic-bezier(.2,.8,.2,1) forwards}
+/* ---------- the dial ---------- */
+.dialsec{text-align:center}
+.dial{container-type:inline-size;position:relative;width:min(100%,430px);aspect-ratio:1;margin:0 auto;cursor:pointer;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.dial svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+/* the thin outer rim: his usual day and night, from the last week */
+.rim{position:absolute;inset:4.6%;border-radius:50%;
+  background:conic-gradient(from 180deg,var(--night1) 0deg,var(--night1) calc(var(--up)*1deg - 16deg),var(--dusk) calc(var(--up)*1deg),var(--day1) calc(var(--up)*1deg + 16deg),var(--day2) 180deg,var(--day1) calc(var(--bed)*1deg - 22deg),var(--dusk) calc(var(--bed)*1deg - 4deg),var(--night1) calc(var(--bed)*1deg + 12deg),var(--night1) 360deg);
+  -webkit-mask:radial-gradient(closest-side,transparent calc(100% - 4.5px),#000 calc(100% - 4px));mask:radial-gradient(closest-side,transparent calc(100% - 4.5px),#000 calc(100% - 4px))}
+.d-disc{fill:var(--card);filter:drop-shadow(0 14px 28px rgba(20,21,60,.10))}
+@media (prefers-color-scheme: dark){ .d-disc{filter:none} } html.night .d-disc{filter:none}
+.d-track{fill:none;stroke:var(--track);stroke-width:30}
+.d-tk{stroke:var(--bg);stroke-width:1.6;opacity:.9} .d-tk.q{stroke-width:2.6}
+.d-h{font:600 13px var(--num);fill:var(--muted);text-anchor:middle;dominant-baseline:central}
+.d-slp{fill:var(--sleep)} .d-slp.nap{fill:var(--nap)}
+.d-slp.live{animation:sbreathe 3.6s ease-in-out infinite} @keyframes sbreathe{50%{opacity:.66}}
+.d-plan{fill:var(--plan)}
+.d-win{fill:none;stroke:var(--nap);stroke-width:3;stroke-linecap:round}
+.d-aw{fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linecap:round;opacity:.38}
+.d-f circle{fill:var(--feed)} .d-f text{font:700 11px var(--num);fill:var(--on-feed);text-anchor:middle;dominant-baseline:central}
+.d-fn{transform-box:fill-box;transform-origin:center} .d-fn circle{fill:none;stroke:var(--feed);stroke-width:2;stroke-dasharray:3 3.6} .d-fn text{font:700 11px var(--num);fill:var(--feed-ink);text-anchor:middle;dominant-baseline:central}
+.d-fn.due{animation:ring 1.7s ease-in-out infinite} @keyframes ring{50%{transform:scale(1.35)}}
+.d-hand{stroke:var(--ink);stroke-width:3;stroke-linecap:round} .d-hd{fill:var(--ink)}
+.d-gap{fill:color-mix(in srgb,var(--ink) 12%,transparent);stroke:var(--ink);stroke-width:2}
+.picked .d-slp,.picked .d-f,.picked .d-plan,.picked .d-fn{opacity:.28} .picked .pick{opacity:1!important}
+/* one opening moment: the day draws itself once, clockwise, up to now */
+.first .d-day{animation:sweep 1s cubic-bezier(.3,.7,.2,1) both} @keyframes sweep{from{opacity:0;transform:rotate(-38deg)}to{opacity:1;transform:none}} .d-day{transform-origin:220px 220px}
+.d-mid{position:absolute;left:50%;top:50%;width:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none}
+.c-st{font-size:clamp(12px,4.3cqw,17px);font-weight:600;color:var(--ink2);line-height:1.2}
+.c-big{font:700 clamp(30px,16.4cqw,70px)/1 var(--num);letter-spacing:-.035em;margin:2.2cqw 0 1.6cqw;font-variant-numeric:tabular-nums;white-space:nowrap}
+.c-big small{font-size:.42em;font-weight:600;color:var(--muted);letter-spacing:0;margin:0 .16em 0 .04em} .c-big small:last-child{margin-right:0}
+.c-big.long{font-size:clamp(26px,14cqw,60px)}
+.c-big.word{font-size:clamp(22px,10cqw,42px);white-space:normal}
+.c-sub{font-size:clamp(11.5px,3.8cqw,15px);color:var(--muted);line-height:1.3}
+.c-edit{pointer-events:auto;border:0;border-radius:10px;background:var(--track);font-size:14px;font-weight:600;padding:8px 16px;margin-top:8px;color:var(--ink)}
+.d-mid.in{animation:fade .22s both} @keyframes fade{from{opacity:0}to{opacity:1}}
+.back{border:0;background:var(--card);box-shadow:var(--shadow);border-radius:12px;padding:10px 16px;font-size:15px;font-weight:600;margin-top:10px}
+.first-off{align-self:center;margin:auto;text-align:center;padding:0 24px;color:var(--ink2);font-size:16px}
+.first-off b{display:block;font:700 20px var(--num);color:var(--ink);margin-bottom:6px}
+
+/* ---------- last feed, next feed, next sleep ---------- */
+.now3{display:grid;grid-template-columns:1fr 1fr 1fr;text-align:left;margin-top:14px}
+.n3{min-width:0;padding-left:14px;border-left:1px solid var(--line)} .n3:first-child{padding-left:0;border-left:0}
+.n3 span{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500;color:var(--muted);white-space:nowrap}
+.n3 span::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--feed);flex:none} .n3.sleep span::before{background:var(--nap);border-radius:3px}
+.n3 b{display:block;font:700 clamp(22px,7.4vw,31px)/1.1 var(--num);letter-spacing:-.03em;margin:5px 0 3px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.n3 b small{font-size:.56em;font-weight:600;color:var(--muted);letter-spacing:0;margin:0 .1em 0 .03em}
+.n3 b.word{font-size:clamp(17px,5.1vw,21px);line-height:1.6}
+.n3 em{display:block;font-style:normal;font-size:14px;font-weight:500;color:var(--ink2);line-height:1.35;white-space:nowrap}
+.n3 em.rg{color:var(--muted)}
+.n3.warn b,.n3.warn em:not(.rg){color:var(--warn)} .n3.bad b,.n3.bad em:not(.rg){color:var(--bad)}
+
+/* ---------- chips above the buttons ---------- */
+.chiprow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;margin-top:14px}
+.chiprow #vit{margin-right:auto}
+.vitr{display:flex;align-items:center;gap:8px;border:0;background:var(--card);box-shadow:var(--shadow);border-radius:14px;padding:5px 5px 5px 12px;font-size:15px;font-weight:600;color:var(--ink);text-align:left}
+.vitr .vi{display:grid;place-items:center;color:var(--ok)} .vitr .vi svg{width:17px;height:17px}
+.vitr .vt span{display:none}
+.vitr .give{border:0;border-radius:10px;background:var(--ok);color:var(--bg);font-weight:650;font-size:14.5px;padding:8px 13px;margin-left:4px}
+.vitr.late .vi{color:var(--warn)} .vitr.late .give{background:var(--warn)}
+.logbtn{display:flex;align-items:center;gap:8px;border:0;background:var(--card);box-shadow:var(--shadow);border-radius:14px;padding:11px 15px;font-size:15px;font-weight:600;color:var(--ink)}
+.logbtn svg{width:18px;height:18px;color:var(--ink2)}
+
+/* ---------- the three buttons ---------- */
+.actions{position:fixed;left:0;right:0;bottom:0;z-index:20}
+.acts-in{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:10px;max-width:480px;margin:0 auto;padding:10px 18px calc(var(--sab) + 12px)}
+.ab{position:relative;border:0;border-radius:24px;min-height:84px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;transition:transform .16s cubic-bezier(.3,1.5,.5,1),background .3s;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.ab:active{transform:scale(.95)}
+.ab b{font:700 19px/1.15 var(--num);letter-spacing:-.01em} .ab small{font-size:13.5px;font-weight:500;line-height:1.2;opacity:.8}
+.ab.feed{background:var(--feed-t)} .ab.feed.on{background:var(--feed);color:var(--on-feed)}
+.ab.feed:nth-child(1){order:1} .ab.feed:nth-child(2){order:3}
+.ab.sleep{order:2;background:var(--sleep);color:var(--on-sleep)} .ab.sleep svg{width:24px;height:24px;margin-bottom:3px}
+html.night .ab.feed.on{background:#4A1D12;color:var(--ink)} html.night .ab.sleep{background:#2C100B;color:var(--ink)}
+.pop{position:fixed;z-index:70;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;display:grid;place-items:center;background:var(--ok);color:var(--bg);pointer-events:none;animation:pop .95s cubic-bezier(.2,.8,.2,1) forwards}
 .pop svg{width:28px;height:28px}
-@keyframes pop{0%{transform:scale(.3);opacity:0}25%{transform:scale(1.08);opacity:1}55%{transform:scale(1)}100%{transform:translateY(-70px) scale(.8);opacity:0}}
+@keyframes pop{0%{transform:scale(.3);opacity:0}25%{transform:scale(1.08);opacity:1}55%{transform:scale(1)}100%{transform:translateY(-64px) scale(.8);opacity:0}}
+
+/* ---------- a day in detail: numbers, a strip of days, the log ---------- */
+.side{display:none}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:2px 0 10px}
+.stats div{min-width:0} .stats b{display:block;font:700 25px/1.15 var(--num);letter-spacing:-.025em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats span{font-size:14px;color:var(--ink2)} .stats small{display:block;font-size:13px;color:var(--muted)}
+.strip{display:flex;gap:4px;overflow-x:auto;margin:0 -16px;padding:4px 14px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.strip::-webkit-scrollbar{display:none}
+.md{flex:none;width:62px;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--muted);font-size:13px;font-weight:500;padding:4px 0;border-radius:14px}
+.md svg{width:50px;height:50px;border-radius:50%;background:var(--card)}
+.md.sel{color:var(--ink);font-weight:650;background:var(--track)}
+.m-t{fill:none;stroke:var(--track);stroke-width:5} .m-s{fill:none;stroke:var(--sleep);stroke-width:5} .m-s.nap{stroke:var(--nap)} .m-f circle{fill:var(--feed)}
+.c-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:8px 0 2px} .c-h b{font:700 19px var(--num)} .c-h span{font-size:14px;color:var(--muted)}
+.lr{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:10px 0;text-align:left;color:var(--ink);border-top:1px solid var(--line)}
+.c-h+.lr{border-top:0}
+.lr .tm{width:48px;flex:none;font:600 16px var(--num);font-variant-numeric:tabular-nums}
+.lr .mk{width:5px;align-self:stretch;min-height:34px;border-radius:3px;background:var(--c);flex:none}
+.lr .tx{flex:1;min-width:0} .lr .tx b{display:block;font-size:16px;font-weight:600;line-height:1.3} .lr .tx span{display:block;font-size:14px;color:var(--muted);line-height:1.35}
+.lr.feed{--c:var(--feed)} .lr.sleep{--c:var(--sleep)} .lr.nap{--c:var(--nap)} .lr.vit{--c:var(--ok)}
+.lr:active{background:var(--track)}
+.lr.enter{animation:enter .5s cubic-bezier(.2,.9,.25,1)} @keyframes enter{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
+.empty{color:var(--muted);font-size:15px;padding:10px 0}
+
+/* ---------- upright: one screen, no scrolling; the dial takes the height that is left ---------- */
+@media (orientation:portrait){
+  html,body{overflow:hidden;overscroll-behavior:none}
+  .app{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden} .app>*{flex:none}
+  .dialsec{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin-top:2px}
+  .dialbox{flex:1 1 auto;min-height:110px;container-type:size;display:flex;align-items:center;justify-content:center}
+  .dialbox .dial{width:min(100cqw + 14px,100cqh,440px);margin:0 -7px;flex:none}
+  .vitr.done,.back{display:none}
+}
+@media (orientation:portrait) and (max-height:700px){ .now3{margin-top:4px} .chiprow{margin-top:6px} .ab{min-height:66px;border-radius:20px} .ab.sleep svg{width:20px;height:20px;margin-bottom:1px} .acts-in{padding-top:6px} }
+@media (max-width:350px){ .app,.acts-in{padding-left:12px;padding-right:12px} .n3{padding-left:9px} .n3 b{font-size:21px} .n3 span,.n3 em{font-size:12.5px} .acts-in{gap:7px} .ab b{font-size:17px} .who #hdK{display:none} }
+
+/* ---------- sideways: buttons, dial, and the whole day beside it ---------- */
+@media (orientation:landscape){
+  .app{max-width:none;display:grid;grid-template-columns:min(44vw,calc(100vh - 76px)) minmax(0,1fr);column-gap:30px;align-items:start;
+    padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 20px) 16px calc(env(safe-area-inset-left) + 140px)}
+  .top,#missAsk,#placeAsk{grid-column:1/-1}
+  .dialsec{grid-column:1;grid-row:4;position:sticky;top:8px} .dial{width:100%}
+  .now3,.logbtn{display:none}
+  .chiprow{grid-column:1;grid-row:5;margin-top:8px} .vitr.done{padding-right:14px;min-height:42px}
+  .side{display:block;grid-column:2;grid-row:4/span 3} .strip{margin:0;padding:4px 0 10px}
+  .side .stats{display:flex;gap:28px} .side .stats div{flex:none} .c-h b{white-space:nowrap}
+  .actions{top:0;right:auto;width:calc(env(safe-area-inset-left) + 128px)}
+  .acts-in{height:100%;display:flex;flex-direction:column;padding:12px 6px calc(var(--sab) + 12px) calc(env(safe-area-inset-left) + 14px);gap:8px}
+  .ab{flex:1;min-height:0} .ab.sleep{flex:1.25}
+}
+@media (orientation:landscape) and (max-width:740px){ .app{column-gap:20px;padding-left:calc(env(safe-area-inset-left) + 122px)} .actions{width:calc(env(safe-area-inset-left) + 112px)} .side .stats{gap:18px} .side .stats b{font-size:21px} .c-h span{display:none} .ab b{font-size:17px} .app{grid-template-columns:min(40vw,calc(100vh - 76px)) minmax(0,1fr)} #now3b .now3{grid-template-columns:1fr 1fr;gap:12px 0} #now3b .n3:nth-child(3){padding-left:0;border-left:0} #now3b .n3 b{font-size:22px} #now3b .n3 em,#now3b .n3 span{font-size:13px} }
+@media (orientation:portrait) and (max-height:600px){ .notice{padding:10px 12px;margin-top:6px} .notice .n-s,.app:has(.notice:not([hidden])) .n3 em.rg{display:none} .n-b{margin-top:8px} .app:has(.notice:not([hidden])) .n3 em{line-height:1.2} }
 @media (prefers-reduced-motion: reduce){ *,*::before,*::after{animation:none!important;transition:none!important} }
-@media (max-width:360px){ .t-big{font-size:31px} .t-next>b{font-size:20px} .tb{gap:6px} .ib{width:36px;height:36px} .who .sub2 #hdK{display:none}  .h-clock{font-size:70px} .acts-in{grid-template-columns:1fr 1fr 1.4fr 46px;gap:6px;padding:6px} .ab b{font-size:15.5px} .ab.sleep svg{display:none} .fp-big,.fp-t{font-size:25px} }
 
 /* ---------- setup ---------- */
 #setup{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:24px;gap:12px;max-width:480px;margin:0 auto}
@@ -416,276 +393,25 @@ html.night .seg button.on{background:var(--sleep-t)}
 .setrow input[type=date],.setrow input[type=time]{width:150px}
 .toast{bottom:calc(var(--bottom,120px) + 8px)}
 
-/* ---------- upright = super simple, sideways = everything ---------- */
-.turn{display:none}
-@media (orientation:portrait){
-  .tile .prog,.tile .t-meta+.t-next .prog,.stats,.key,#log,#days,.vitr.done{display:none!important}
-  .tile .side{display:none}
-  .tile .t-meta{min-height:0}
-  .turn{display:block;text-align:center;font-size:12.5px;color:var(--muted);font-weight:600;margin:16px 0 0}
-}
-@media (orientation:landscape){
-  .app{max-width:none;padding-left:calc(env(safe-area-inset-left) + 18px);padding-right:calc(env(safe-area-inset-right) + 18px);
-    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px;row-gap:0;align-items:start;padding-bottom:calc(var(--bottom,100px) + 16px)}
-  .top,#missAsk,#placeAsk{grid-column:1/-1}
-  #tiles{grid-column:1;grid-row:4;margin-top:6px} #vit{grid-column:1;grid-row:5} #today{grid-column:1;grid-row:6;margin-top:10px}
-  #log{grid-column:2;grid-row:4/span 3;margin-top:6px} #days{grid-column:2;grid-row:7;margin-top:12px}
-  #tiles .t-big{font-size:32px}
-  .acts-in{max-width:620px}
-  .ab{min-height:46px} .ab small{display:none} .ab.sleep .dtx small{display:none}
-  .actions{padding-bottom:calc(env(safe-area-inset-bottom) + 6px)}
-}
 
-/* =====================================================================
-   Look: saffron (feed) and dusk (sleep) as one colour block that shifts
-   toward whichever one matters now. Rounded numerals, serif italic text.
-   ===================================================================== */
-:root{
-  --bg:#F1F1F6; --feed:#E8920A; --feed-t:rgba(232,146,10,.14); --on-feed:#231A06; --sleep:#3B38B0; --nap:#8D8AE4;
-  --num:ui-rounded,"SF Pro Rounded",-apple-system,"Segoe UI",system-ui,sans-serif; --serif:ui-serif,"New York",Charter,Georgia,serif;
-  --t1:#FFB52E; --t1fg:#231A06; --t1fg2:rgba(35,26,6,.7); --t1w:#8A2A00;
-  --t2:#2E2C86; --t2fg:#F2F0FF; --t2fg2:rgba(242,240,255,.74); --t2w:#FFCF7A; --t2a:#B9B5FF;
-}
-@media (prefers-color-scheme: dark){
-  :root{ --bg:#0D0D14; --feed:#FFB23E; --feed-t:rgba(255,178,62,.15); --sleep:#9A97FF; --nap:#6C69D8; --t1:#D99A1E; --t2:#26246E; }
-}
-html.sky-night{ --t1:#5A3A08; --t1fg:#FFD9A0; --t1fg2:rgba(255,217,160,.72); --t1w:#FFB07A; --t2:#1E1C5C; --feed:#FFB23E }
-html.night{ --bg:#000; --t1:#2A0E08; --t1fg:#E2826F; --t1fg2:rgba(226,130,111,.75); --t1w:#FF8A70; --t2:#140709; --t2fg:#C65E4A; --t2fg2:rgba(198,94,74,.78); --t2w:#E27657; --t2a:#C65E4A; --feed:#E27657 }
-.sky,html.night .sky{background:var(--bg)}
-body,html{font-family:var(--num)}
-
-.who b{font:600 21px/1.1 var(--serif);letter-spacing:-.01em}
-.who .sub2,.sync{font:italic 500 13.5px var(--serif)}
-.ib{background:none;border:1.5px solid var(--line);-webkit-backdrop-filter:none;backdrop-filter:none}
-
-/* the colour block */
-#tiles{display:grid;grid-template-columns:1fr 1fr;gap:0;margin:14px 0 0;border-radius:30px;overflow:hidden;box-shadow:0 16px 36px -18px rgba(40,30,110,.45);
-  transition:grid-template-columns .9s cubic-bezier(.2,.8,.2,1)}
-#tiles.g-sleep{grid-template-columns:.84fr 1.16fr} #tiles.g-feed{grid-template-columns:1.16fr .84fr}
-.tile{border:0;border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;animation:none;padding:18px 16px 16px;min-width:0}
-.tile::before{display:none}
-.tile.feed{--fg:var(--t1fg);--fg2:var(--t1fg2);--w:var(--t1w);--c:var(--t1fg);background:var(--t1);color:var(--t1fg)}
-.tile.sleep,.tile.sleep.awake{--fg:var(--t2fg);--fg2:var(--t2fg2);--w:var(--t2w);--c:var(--t2a);background:var(--t2);color:var(--t2fg)}
-.t-lab{font:italic 500 15px/1 var(--serif);text-transform:none;letter-spacing:0;color:var(--fg2);margin:0;gap:7px}
-.t-lab .ti{width:auto;height:auto;background:none;color:var(--fg)} .t-lab .ti svg{width:16px;height:16px}
-.t-big{font-family:var(--num);font-weight:800;font-size:clamp(30px,10.2vw,42px);letter-spacing:-.05em;color:var(--fg);margin-top:16px}
-.t-big small{font-weight:700;font-size:.4em;color:var(--fg2);letter-spacing:0;margin:0 2px 0 1px}
-.t-meta{font:italic 500 14px/1.3 var(--serif);color:var(--fg2);margin-top:5px}
-.t-next{border-top:1px solid color-mix(in srgb,var(--fg) 22%,transparent);margin-top:16px;padding-top:13px}
-.t-next>span{font:italic 500 14px var(--serif);color:var(--fg2)}
-.t-next>b{font-family:var(--num);font-weight:800;font-size:clamp(23px,7.4vw,29px);letter-spacing:-.04em;color:var(--fg);margin-top:3px}
-.t-next>em{font:700 14px var(--num);color:var(--fg2);margin-top:1px}
-.tile.soon .t-next>em{color:var(--fg)}
-.t-next.warn>b,.t-next.warn>em,.t-next.bad>b,.t-next.bad>em{color:var(--w)}
-.t-next.bad>em{text-decoration:underline;text-underline-offset:3px}
-.prog{background:color-mix(in srgb,var(--fg) 20%,transparent);margin-top:12px}
-.prog i,.prog i::after{background:var(--fg)} .prog.warn,.prog.bad{--pc:var(--fg)}
-.side{font:italic 500 14.5px var(--serif);color:var(--fg)}
-.side .pill{background:var(--fg);color:var(--t1);font:800 13px var(--num);width:26px;height:26px}
-.tile.sleep .live{background:var(--t2a)} .tile.sleep.awake .live{background:var(--t2w)}
-.tile.feed.warn,.tile.feed.bad{animation:due 2.2s ease-in-out infinite}
-@keyframes due{0%,100%{filter:none}50%{filter:brightness(1.13) saturate(1.1)}}
-
-/* everything else is flat: no cards, no glass */
-.card2{background:none;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;padding:0;margin-top:32px;animation:none}
-.c-h{margin:0 0 12px}
-.c-h b{font:600 25px/1.1 var(--serif);letter-spacing:-.015em}
-.c-h span{font:italic 500 14px var(--serif)}
-.vitr{background:none;border:0;border-radius:0;border-bottom:1px solid var(--line);-webkit-backdrop-filter:none;backdrop-filter:none;padding:14px 2px;margin-top:6px}
-.vitr .vt{font:600 15px var(--num)} .vitr .vt span{font:italic 500 13.5px var(--serif)}
-.lane-l{font:italic 500 14px var(--serif);text-transform:none;letter-spacing:0;color:var(--ink2)}
-.lane{height:26px;border-radius:13px;margin-bottom:12px}
-.lane .s{border-radius:13px} .lane .p{border-radius:12px;top:3px;bottom:3px}
-.lane .f{box-shadow:none;background:var(--feed)} .lane .f.next{background:none}
-.key{font:italic 500 13px var(--serif)}
-.tl-msg{font:600 15px var(--num)}
-.stats{border-top:0;padding-top:4px}
-.stats div b{font:800 25px var(--num);letter-spacing:-.04em} .stats div span{font:italic 500 14px var(--serif)} .stats div small{font:italic 500 12.5px var(--serif)}
-.lr{padding:11px 2px;gap:14px}
-.lr .tm{font:800 16px var(--num);width:50px;letter-spacing:-.02em}
-.lr .mk{width:5px;height:36px;border-radius:3px;background:var(--c)} .lr .mk svg{display:none}
-.lr .tx b{font:650 16px var(--num)} .lr .tx span{font:italic 500 13.5px var(--serif)}
-.lr .chev{display:none}
-.dayr .dh b{font:600 18px var(--serif)} .dayr .dh span{font:italic 500 13px var(--serif)}
-.more-days,.turn{font:italic 500 14px var(--serif)}
-.more-days{background:none;border:1.5px solid var(--line);-webkit-backdrop-filter:none;backdrop-filter:none}
-.notice{background:color-mix(in srgb,var(--c) 9%,var(--bg));-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:18px}
-.n-t{font:650 16px var(--num)} .n-s{font:italic 500 14px var(--serif)}
-
-/* the buttons: a solid bar, not a floating glass pill */
-.actions{padding:0}
-html.sky-day:not(.night) .acts-in,.acts-in{max-width:none;margin:0;border-radius:0;padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);gap:8px;
-  background:color-mix(in srgb,var(--bg) 95%,transparent);border:0;border-top:1px solid var(--line);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
-.ab{border-radius:18px;background:none}
-.ab.feed{background:color-mix(in srgb,var(--t1) 24%,transparent)}
-.ab.feed b{color:var(--ink);font:800 18px var(--num)}
-.ab.feed.on{background:var(--t1)} .ab.feed.on b{color:var(--t1fg)} .ab.feed.on small{color:var(--t1fg2)}
-.ab.feed.on::after{border-radius:21px;border-color:var(--t1)}
-.ab small{font:italic 500 12.5px var(--serif)}
-.ab.sleep{background:var(--t2);color:var(--t2fg)} .ab.sleep b{color:var(--t2fg);font:800 18px var(--num)} .ab.sleep small{color:var(--t2fg2)}
-html.night .ab.feed b{color:var(--t1fg)} html.night .ab.sleep,html.night .ab.sleep b{color:var(--t2fg)} html.night .ab.sleep small{color:var(--t2fg2)}
-
-/* =====================================================================
-   The day dial. Midnight at the bottom, noon at the top, time runs
-   clockwise: sleep on the outer ring, feeds on the inner ring.
-   ===================================================================== */
-html.sky-nap{--bg:#E8E7F6}
-@media (prefers-color-scheme: dark){ html.sky-nap{--bg:#0F0F1F} }
-html.night.sky-nap,html.night.sky-day,html.night.sky-night{--bg:#000}
-.app{max-width:480px;display:block;padding-left:16px;padding-right:16px}
-.dialsec{margin-top:4px;text-align:center;margin-top:clamp(8px,6svh,64px)}
-.dial{container-type:inline-size;position:relative;width:min(100%,430px);aspect-ratio:1;margin:0 auto;cursor:pointer;-webkit-user-select:none;user-select:none;touch-action:manipulation}
-.dial svg{display:block;width:100%;height:100%;overflow:visible}
-.d-disc{fill:var(--card,#fff);filter:drop-shadow(0 18px 30px rgba(40,30,110,.16))}
-.d-night{fill:none;stroke:color-mix(in srgb,var(--sleep) 9%,transparent);stroke-width:56}
-.d-track{fill:none;stroke:var(--track);stroke-width:26}
-.d-ftrack{fill:none;stroke:var(--track);stroke-width:2;stroke-dasharray:1 7;stroke-linecap:round}
-.d-tk{stroke:var(--muted);stroke-width:1.5;stroke-linecap:round;opacity:.7}
-.d-h{font:700 12.5px var(--num);fill:var(--muted);text-anchor:middle;dominant-baseline:middle}
-.d-slp{fill:none;stroke:var(--sleep);stroke-width:26;stroke-linecap:round}
-.d-slp.nap{stroke:var(--nap)}
-.d-slp.draw{stroke-dasharray:1 1;stroke-dashoffset:1;animation:arc 1.1s cubic-bezier(.3,.7,.2,1) forwards}
-@keyframes arc{to{stroke-dashoffset:0}}
-.d-slp.live{animation:sbreathe 2.6s ease-in-out infinite}
-@keyframes sbreathe{50%{opacity:.62}}
-.d-plan{fill:none;stroke:var(--sleep);stroke-opacity:.2;stroke-width:26;stroke-linecap:round}
-.d-f{fill:var(--feed)}
-.d-f.draw{transform-box:fill-box;transform-origin:center;animation:dot .5s cubic-bezier(.3,1.6,.5,1) both}
-@keyframes dot{from{transform:scale(0)}to{transform:none}}
-.d-fn{fill:none;stroke:var(--feed);stroke-width:2.5;stroke-dasharray:3.5 4;transform-box:fill-box;transform-origin:center}
-.d-fn.due{animation:ring 1.5s ease-in-out infinite}
-@keyframes ring{0%,100%{transform:scale(1)}50%{transform:scale(1.55)}}
-.d-hand{stroke:var(--ink);stroke-width:3;stroke-linecap:round}
-.d-hd{fill:var(--ink);stroke:var(--card,#fff);stroke-width:3}
-.d-mid{position:absolute;left:50%;top:50%;width:45%;transform:translate(-50%,-50%);text-align:center;pointer-events:none}
-.c-st{font:italic 500 clamp(11px,3.3cqw,14px)/1.25 var(--serif);color:var(--ink2)}
-.c-big{font:800 clamp(28px,13.4cqw,60px)/1 var(--num);letter-spacing:-.05em;margin:5px 0 9px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.c-big small{font-size:.42em;font-weight:700;color:var(--muted);letter-spacing:0;margin:0 3px 0 1px}
-.c-cols{display:grid;grid-template-columns:1fr 1fr;gap:4px}
-.cc{display:flex;flex-direction:column;align-items:center;min-width:0}
-.cc i{width:8px;height:8px;border-radius:50%;margin-bottom:3px}
-.cc.feed i{background:var(--feed)} .cc.sleep i{background:var(--sleep)}
-.cc span{font:italic 500 clamp(10px,2.9cqw,12.5px)/1.1 var(--serif);color:var(--muted)}
-.cc b{font:800 clamp(13px,4.6cqw,20px)/1.15 var(--num);letter-spacing:-.03em;white-space:nowrap}
-.cc em{font:700 clamp(10px,2.9cqw,12.5px)/1.2 var(--num);font-style:normal;color:var(--ink2);white-space:nowrap}
-.cc.warn b,.cc.warn em{color:var(--warn)} .cc.bad b,.cc.bad em{color:var(--bad)}
-.c-last{margin-top:8px;font:italic 500 clamp(10px,2.9cqw,12.5px) var(--serif);color:var(--muted)}
-.back{display:block;margin:2px auto 0;border:1.5px solid var(--line);background:none;border-radius:999px;padding:7px 15px;font:italic 600 14px var(--serif);color:var(--ink)}
-.tl-msg{justify-content:center;text-align:center;margin:10px auto 0;font:600 15px var(--num)}
-.vitr{margin-top:12px;padding-right:56px}
-.side{display:none}
-.strip{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-.strip::-webkit-scrollbar{display:none}
-.md{flex:none;width:58px;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--muted);font:600 11.5px var(--num);scroll-snap-align:start;padding:0}
-.md svg{width:54px;height:54px;border-radius:50%;background:var(--card,#fff);transition:box-shadow .25s,transform .25s}
-.md.sel svg{box-shadow:0 0 0 2.5px var(--ink);transform:scale(1.05)} .md.sel{color:var(--ink)}
-.m-t{fill:none;stroke:var(--track);stroke-width:5} .m-s{fill:none;stroke:var(--sleep);stroke-width:5} .m-s.nap{stroke:var(--nap)} .m-f circle{fill:var(--feed)}
-.logc{margin-top:4px}
-.logc .c-h{margin-top:6px}
-
-/* the buttons: three round controls under the thumb, sleep in the middle */
-.actions{padding:0;pointer-events:none}
-html.sky-day:not(.night) .acts-in,.acts-in{pointer-events:auto;position:relative;display:grid;grid-template-columns:1fr 1.14fr 1fr;align-items:center;gap:12px;max-width:410px;margin:0 auto;
-  padding:10px 18px calc(env(safe-area-inset-bottom) + 12px);border:0;border-radius:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;
-  background:linear-gradient(to top,var(--bg) 68%,transparent)}
-.ab{aspect-ratio:1;border-radius:50%;padding:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1px;border:0;transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
-.ab:active{transform:scale(.92)}
-.ab.feed{order:1;background:color-mix(in srgb,var(--t1) 26%,var(--bg))}
-.ab.feed:nth-child(2){order:3}
-.ab.sleep{order:2;background:var(--t2);color:var(--t2fg);box-shadow:0 12px 24px -10px color-mix(in srgb,var(--t2) 80%,transparent)}
-.ab.feed b{font:800 19px var(--num);letter-spacing:-.03em}
-.ab.sleep svg{width:22px;height:22px;margin-bottom:1px}
-.ab.sleep .dtx{display:flex;flex-direction:column;align-items:center}
-.ab.sleep b{font:800 15.5px/1.1 var(--num);letter-spacing:-.02em}
-.ab small{font:italic 500 12px var(--serif)}
-.ab.feed.on{background:var(--t1);box-shadow:0 12px 24px -10px color-mix(in srgb,var(--t1) 90%,transparent)}
-.ab.feed.on::after{inset:-5px;border-radius:50%;border:2px solid var(--t1)}
-.ab.more{order:4;position:absolute;right:14px;top:-34px;width:38px;height:38px;aspect-ratio:auto;background:var(--card,#fff);box-shadow:0 4px 12px rgba(0,0,0,.12);color:var(--ink2)}
-.ab.more svg{width:18px;height:18px}
-
-@media (orientation:portrait){
-  .side{display:none!important}
-}
-@media (orientation:landscape){
-  .app{max-width:none;display:grid;grid-template-columns:min(46vw,calc(100vh - 120px)) minmax(0,1fr);column-gap:26px;align-items:start;
-    padding-left:calc(env(safe-area-inset-left) + 136px);padding-right:calc(env(safe-area-inset-right) + 18px);padding-bottom:20px}
-  .top,#missAsk,#placeAsk{grid-column:1/-1}
-  #today,.dialsec{grid-column:1;grid-row:4;position:sticky;top:6px;margin-top:0;display:block;min-height:0}
-  .dial{width:100%}
-  #vit{grid-column:1;grid-row:5;margin-top:8px}
-  .side{display:block;grid-column:2;grid-row:4/span 3;margin-top:0}
-  .tl-msg{font-size:14px}
-  .stats{border:0;margin:0 0 4px;padding:0;grid-template-columns:repeat(3,1fr)}
-  .actions{position:fixed;left:0;top:0;bottom:0;right:auto;width:132px}
-  .acts-in,html.sky-day:not(.night) .acts-in{position:static;height:100%;max-width:none;margin:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:8px 12px calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 12px);background:none}
-  .ab{width:80px;flex:none} .ab.sleep{width:98px} .ab small{font-size:11px} .ab.sleep svg{display:none} .ab.sleep b{font-size:14px}
-  .ab.feed{order:1} .ab.feed:nth-child(2){order:3} .ab.sleep{order:2}
-  .ab.more{position:absolute;top:8px;left:calc(env(safe-area-inset-left) + 12px);right:auto;width:34px;height:34px}
-}
-
-.grab{position:relative}
+/* ---------- sheets in the same type as the rest ---------- */
+.sheet{border-radius:26px 26px 0 0;padding-left:18px;padding-right:18px}
+.grab{position:relative;width:38px;height:5px;border-radius:3px;background:var(--muted);opacity:.4;margin:4px auto 14px}
 .grab::before{content:"";position:absolute;left:-90px;right:-90px;top:-12px;bottom:-14px}
-.sx{position:absolute;right:12px;top:8px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(127,127,127,.18);color:inherit;font-size:15px;line-height:34px;padding:0;text-align:center;z-index:2}
-
-/* last feed and what comes next sit under the dial (upright); sideways they stay in the middle */
-.readout{display:grid;grid-template-columns:1fr 1fr;margin:20px 2px 0;text-align:left}
-.ro{min-width:0;padding-right:8px}
-.ro+.ro{border-left:1.5px solid var(--line);padding:0 0 0 18px}
-.ro span{display:flex;align-items:center;gap:7px;font:italic 500 14.5px var(--serif);color:var(--muted)}
-.ro span::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--feed);flex:none}
-.ro.sleep span::before{background:var(--sleep)}
-.ro b{display:block;font:800 clamp(29px,9.8vw,42px)/1.05 var(--num);letter-spacing:-.05em;margin-top:7px;white-space:nowrap;font-variant-numeric:tabular-nums}
-.ro b small{font-size:.4em;font-weight:700;color:var(--muted);letter-spacing:0;margin:0 3px 0 1px}
-.ro b small:last-child{margin-left:4px}
-.ro em{display:block;font:italic 500 15px var(--serif);color:var(--ink2);margin-top:2px}
-.ro.sleep em{font:700 16px var(--num);font-style:normal}
-.ro .nx{margin:12px 0 0;font:700 15px/1.25 var(--num);color:var(--ink)}
-.ro .nx.warn,.ro.warn b,.ro.warn em{color:var(--warn)} .ro .nx.bad,.ro.bad b,.ro.bad em{color:var(--bad)}
-@media (orientation:portrait){
-  .d-mid .c-cols,.d-mid .c-last{display:none}
-  .c-big{font-size:clamp(34px,17cqw,76px);margin:8px 0 0}
-  .c-st{font-size:clamp(12px,3.6cqw,15px)}
-}
-@media (orientation:landscape){ .readout{display:none} }
-
-/* upright: one screen, no scrolling. The dial takes whatever height is left. */
-@media (orientation:portrait){
-  html,body{overflow:hidden;overscroll-behavior:none}
-  .app{height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;padding-bottom:calc(var(--bottom,150px) + 4px)}
-  .app>*{flex:none}
-  #today.dialsec{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin-top:4px}
-  .dialbox{flex:1 1 auto;min-height:120px;container-type:size;display:flex;align-items:center;justify-content:center}
-  .dialbox .dial{width:min(100cqw,100cqh,430px);margin:0}
-  .readout{margin-top:12px}
-  .tl-msg{min-height:22px;margin-top:6px;padding:0 50px} .tl-msg:empty{display:flex}
-  .turn{margin:6px 0 0}
-}
-@media (orientation:portrait) and (max-height:640px){ .turn{display:none} .readout{margin-top:6px} }
-html.night .ab.more,.ab.more{min-height:0;height:38px}
-
-/* upright: vitamin D is a small pill beside the more button, so it takes no room from the dial */
-@media (orientation:portrait){
-  #vit{position:fixed;left:16px;bottom:calc(var(--bottom,150px) - 2px);z-index:31;margin:0}
-  #vit .vitr{margin:0;padding:4px 4px 4px 10px;width:auto;gap:8px;border:1.5px solid var(--line);border-radius:999px;background:var(--bg)}
-  #vit .vitr .vi{width:22px;height:22px} #vit .vitr .vi svg{width:12px;height:12px}
-  #vit .vitr .vt{flex:none;font-size:14px} #vit .vitr .vt span{display:none}
-  #vit .vitr.late{border-color:color-mix(in srgb,var(--warn) 55%,transparent)} #vit .vitr.late .vt{color:var(--warn)}
-  #vit .vitr .give{padding:6px 13px;font-size:13.5px}
-  .app:has(#vit .vitr:not(.done)) .turn{visibility:hidden}
-}
-
-/* review fixes */
-.ro .nx small{font:600 15px/1.3 var(--num);color:var(--ink2)} .ro .nx.warn small,.ro .nx.bad small{color:inherit}
-@media (orientation:portrait){ .app:has(#vit .vitr:not(.done)){padding-bottom:calc(var(--bottom,150px) + 50px)} }
-.ro b.word{font-size:clamp(20px,6.4vw,27px);white-space:normal;line-height:1.1;letter-spacing:-.03em}
-.ro span{line-height:1.2}
-@media (orientation:landscape){ .side .stats{display:flex;gap:30px;justify-content:flex-start} }
+.sx{position:absolute;right:14px;top:12px;width:36px;height:36px;border-radius:50%;border:0;background:var(--track);color:var(--ink2);font-size:14px;line-height:36px;padding:0;text-align:center;z-index:2}
+.sheet h3{font:700 24px/1.2 var(--num);letter-spacing:-.015em;margin:0 48px 4px 0}
+.sh-sub{font-size:15px;margin:0 0 12px}
+#sheet .side{display:block;margin-top:10px} #sheet #now3b,#sheet .side .c-h span{display:none} #sheet .stats{margin:4px 0 12px}
+.sh-sub+.press{border-top:0;margin-top:0;padding-top:0}
+.app:has(.first-off) .chiprow{display:none}
+.sheet h3+.setgrp{margin-top:14px}
+.fld,.menu,.card{border-radius:18px}
+.fld label,.setgrp>div:first-child,.sum h4,.p-l{font:600 14px var(--txt);color:var(--ink2);letter-spacing:0;text-transform:none}
+.p-v,.p-mini b,.p-r>b,.sum .kv b{font-family:var(--num)}
+.b-pri{color:var(--on-sleep)} .chips button.on{color:var(--on-sleep)}
+.seg button.on{background:var(--card)} html.night .seg button.on{background:var(--sleep-t)}
 .sum table td,.sum table th{white-space:nowrap} .sum table{font-size:12.5px} .sum th,.sum td{padding-left:4px;padding-right:4px}
-.sheet h3{font-family:var(--serif);font-weight:600;letter-spacing:-.01em}
-.sh-sub{font-family:var(--serif);font-style:italic}
-.fld label,.setgrp>div:first-child,.sum h4{font-family:var(--serif);font-style:italic;font-weight:500;text-transform:none;letter-spacing:0;font-size:14px}
-.first-off{text-align:center;padding:30vh 24px 0;color:var(--muted);font:italic 500 16px/1.45 var(--serif)}
-.first-off b{display:block;font:700 19px var(--num);font-style:normal;color:var(--ink);margin-bottom:6px}
+#a2hs{top:calc(10px + env(safe-area-inset-top))}
 </style>
 </head>
 <body>
@@ -694,18 +420,16 @@ html.night .ab.more,.ab.more{min-height:0;height:38px}
   <header class="top">
     <div class="who"><b id="hdDay">&nbsp;</b><div class="sub2"><span id="hdK"></span><button class="sync" id="sync" onclick="refresh()" aria-label="Update now"><span class="dot busy" id="dot"></span><span id="synctxt">Loading…</span></button></div></div>
     <div class="tb">
-      <button class="ib" id="insBtn" onclick="openInsights()" aria-label="Patterns and summary"></button>
-      <button class="ib" id="moonBtn" onclick="toggleNight()" aria-label="Night mode"></button>
-      <button class="ib" id="gearBtn" onclick="openSettings()" aria-label="Settings"></button>
+      <button class="ib" id="insBtn" onclick="openInsights()" aria-label="Patterns"></button>
+      <button class="ib" id="moreBtn" onclick="openMore()" aria-label="More: earlier entries, undo, night mode, settings"></button>
     </div>
   </header>
 
   <div id="missAsk"></div>
   <div class="notice" id="placeAsk" hidden></div>
   <section class="dialsec" id="today"></section>
-  <div id="vit"></div>
-  <section class="side" id="side"><div id="stats"></div><div class="strip" id="strip" aria-label="Days"></div><div class="logc" id="log"></div></section>
-  <div class="turn">Sideways: log and earlier days</div>
+  <div class="chiprow"><div id="vit"></div><button class="logbtn" id="logBtn" onclick="openLog()" aria-label="Log and earlier days"></button></div>
+  <section class="side" id="side"><div id="now3b"></div><div class="strip" id="strip" aria-label="Days"></div><div id="stats"></div><div id="log"></div></section>
 </div>
 
 <div class="actions" id="bottom"><div class="acts-in" id="dock"></div></div>
@@ -766,7 +490,7 @@ function bigDur(ms){
 }
 function dayName(t){
   var d0=startOfDay(now()),d=startOfDay(t);
-  if(d===d0)return 'Today'; if(d===d0-DAY)return 'Yesterday';
+  if(d===d0)return 'Today'; if(d===startOfDay(d0-12*HOUR))return 'Yesterday';
   return new Date(t).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
 }
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -823,7 +547,7 @@ function build(data){
     if(j>0){ var pv=sleeps[j-1]; if(x.start-pv.end<=75*MIN&&pv.dur>=15*MIN&&minsOfDay(pv.start)>=17*60+45&&x.start-pv.start<=4*HOUR){ pv.bed=true; j--; } }
     x.bedStart=sleeps[j].start; if(x.start>=startOfDay(now())-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
   var bAvg=null;
-  if(bedStarts.length){ bAvg=bedStarts.reduce(function(a,b){return a+b},0)/bedStarts.length; if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
+  if(bedStarts.length){ var bs=bedStarts.slice(-4); bAvg=bs.reduce(function(a,b){return a+b},0)/bs.length; /* the last 4 evenings: a longer average trails when his bedtime moves */ if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
   // a morning nap: from 05:00, still inside the night hours, but after he was properly up (45 min+) from a night sleep
   function morningNap(st,prevEnd){ var m=minsOfDay(st); return m>=5*60&&m<12*60&&prevEnd!=null&&st-prevEnd>=45*MIN; }
   sleeps.forEach(function(x,i){ var pv=sleeps[i-1]; x.kind=(x.long||x.bed||(isNight(x.start)&&!(pv&&(pv.long||pv.kind==='Night')&&morningNap(x.start,pv.end))))?'Night':'Nap'; });
@@ -850,10 +574,18 @@ function build(data){
       up=last.filter(function(x){return x>bf}).length, dn=last.filter(function(x){return x<bf}).length;
       if((up===K||dn===K)&&Math.abs(lm-bf)>=Math.max(SHIFT_MIN,SHIFT_PCT*bf)) v=lm; }
     return {n:wk.length, avg:v}; }
+  // awake time by likeness: his own awake times of the last 3 weeks, counting most those that are recent, began around
+  // the same time of day and followed a nap of about the same length. q (0-1) gives that point of the spread instead of the average
+  function like(t,napMin,morn,q){ var L=[], s=0, sw=0, T=minsOfDay(t);
+    wakes.forEach(function(w){ if(w.kind==='Night'||(w.kind==='Morning')!==!!morn||w.dur<30*MIN||w.dur>6*HOUR||w.end>t||w.start<t-21*DAY) return;
+      var p=sleepEnding(w.start), pn=p&&p.kind==='Nap'?p.dur/MIN:null, d=minsOfDay(w.start)-T, e=pn!=null&&napMin!=null?pn-napMin:0;
+      var g=Math.pow(2,-(t-w.start)/DAY/3)*Math.exp(-d*d/7200-e*e/1800)+1e-9; L.push([w.dur/MIN,g]); s+=g*w.dur/MIN; sw+=g; });
+    if(L.length<8) return null; if(q==null) return s/sw;
+    L.sort(function(a,b){return a[0]-b[0]}); for(var i=0,c=0;i<L.length;i++){ c+=L[i][1]; if(c>=q*sw) return L[i][0]; } return L[L.length-1][0]; }
   function blend(base,o){ if(!o.n)return base; var w=Math.min(1,o.n/S.trustN); return (1-w)*base+w*o.avg; }
   var dayWW=blend(typical,own('Day')), mornWW=blend(typical*S.morningPct,own('Morning'));
   var bedToday=bAvg!=null?startOfDay(n)+bAvg*MIN:null;
-  var kindNow='', expected=null, nextSleep=null, napEffect=0, napSlope=null, shortNap=lastSleepKind==='Nap'&&lastSleepDur<S.shortNap*MIN;
+  var kindNow='', expected=null, nextSleep=null, sleepLo=null, sleepHi=null, napEffect=0, napSlope=null, shortNap=lastSleepKind==='Nap'&&lastSleepDur<S.shortNap*MIN;
   if(state==='Awake'){
     var mNow=minsOfDay(n);
     if(lastSleepKind==='Night'){
@@ -870,20 +602,24 @@ function build(data){
           P.forEach(function(q){sxy+=(q[0]-mx)*(q[1]-my); sxx+=(q[0]-mx)*(q[0]-mx)});
           var slope=sxx?Math.max(-0.5,Math.min(1,sxy/sxx)):0, napMid=med(P.map(function(q){return q[0]}));
           napEffect=Math.max(-30,Math.min(30,slope*(lastS.dur/MIN-napMid))); napSlope=slope; expected+=napEffect; } } }
+    if(expected!=null){ var lastNapM=lastS&&lastS.kind==='Nap'?lastS.dur/MIN:null, lk=like(since,lastNapM,kindNow==='Morning'); if(lk!=null){ expected=(expected+lk)/2;
+      sleepLo=since+Math.min(expected-5,like(since,lastNapM,kindNow==='Morning',.15))*MIN; sleepHi=since+Math.max(expected+5,like(since,lastNapM,kindNow==='Morning',.85))*MIN; } }
     if(expected!=null)nextSleep=since+expected*MIN;
   }
   // late afternoon: suggest bedtime instead of one more nap
   var isBedtime=false;
   if(state==='Awake'&&kindNow==='Day'&&nextSleep&&bedToday){
-    if(Math.max(nextSleep,n)>=bedToday-60*MIN){   // also when the nap time has passed and it is now close to bedtime: no nap at 19:45
+    if(Math.max(nextSleep,n)>=bedToday-75*MIN){   // also when the nap time has passed and it is now close to bedtime: no nap at 19:45
       var bedWW=blend(dayWW,own('Bedtime'));
-      nextSleep=Math.min(Math.max(since+bedWW*MIN,bedToday-45*MIN),bedToday+90*MIN); isBedtime=true;
+      var lb=like(since,lastS&&lastS.kind==='Nap'?lastS.dur/MIN:null,false), raw=since+(lb!=null?(bedWW+lb)/2:bedWW)*MIN;
+      nextSleep=Math.max(since+60*MIN,Math.min(raw+90*MIN,raw+0.2*(bedToday-raw))); isBedtime=true;   // his awake time, leaning a little towards his usual bedtime
+      if(sleepLo!=null){ sleepLo=Math.min(sleepLo,nextSleep-10*MIN); sleepHi=Math.max(sleepHi,nextSleep+10*MIN); }
     }
   }
   var vits=valid.filter(function(e){return e.type==='Vitamin'});
   var lastEntry=null; for(var j=ev.length-1;j>=0;j--){ if(ev[j].type!=='Undo'&&!ev[j].cancel){lastEntry=ev[j];break;} }
   return {S:S,vits:vits,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
-          nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,isNight:isNight,effNs:ns,
+          nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,like:like,sleepLo:sleepLo,sleepHi:sleepHi,isNight:isNight,effNs:ns,
           curKind:function(t){ if(state!=='Asleep') return ''; if(t-since>=LONG) return 'Night'; var pv=sleeps[sleeps.length-1]; return (isNight(since)&&!(pv&&pv.kind==='Night'&&morningNap(since,pv.end)))?'Night':'Nap'; },lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
 }
 
@@ -922,7 +658,16 @@ function nextFeedGap(t,n,longer){
 /* ---------- next feed, nap-aware: in the day he feeds when he wakes, not in the middle of a nap ---------- */
 // typical nap length for a nap starting at time s: the last nap before bedtime is shorter (in his data ~10 min),
 // so evening naps use the evening naps of the last 2 weeks; other naps keep the usual length
-function napLenFor(s,n,fallback,slept){
+function napLenFor(s,n,fallback,slept){ var a=napLenBase(s,n,fallback,slept), b=napLike(s,n,slept||0); return b==null?a:(a+b)/2; }
+// nap length by likeness: his naps of the last 4 weeks (longer than he has slept already), counting most those that are recent,
+// began around the same time of day and after about the same awake time; q picks another point of the spread than the middle
+function napLike(s,n,slept,q){ var T=minsOfDay(s), aw=null, L=[], sw=0, by={}; M.wakes.forEach(function(w){ by[w.end]=w.dur/MIN; });
+  if(by[s]!=null) aw=by[s]; else if(M.state==='Awake'&&s===M.nextSleep) aw=(s-M.since)/MIN;
+  M.sleeps.forEach(function(x){ if(x.kind!=='Nap'||x.dur<10*MIN||x.dur<=slept||x.end>n||x.start===s||x.start<n-28*DAY) return;
+    var d=minsOfDay(x.start)-T, e=aw!=null&&by[x.start]!=null?by[x.start]-aw:0, g=Math.pow(2,-(s-x.start)/DAY/5)*Math.exp(-d*d/16200-e*e/1800)+1e-9; L.push([x.dur,g]); sw+=g; });
+  if(L.length<4) return null; L.sort(function(a,b){return a[0]-b[0]});
+  for(var i=0,c=0;i<L.length;i++){ c+=L[i][1]; if(c>=(q||.5)*sw) return L[i][0]; } return L[L.length-1][0]; }
+function napLenBase(s,n,fallback,slept){
   var bed=(M.bedAvg!=null?M.bedAvg:toMin(M.S.nightStart)), evStart=bed-130, m=minsOfDay(s), eve=m>=evStart&&m<bed;
   function mid(a){ a=a.slice().sort(function(x,y){return x-y}); var k=Math.floor(a.length/2); return a.length%2?a[k]:(a[k-1]+a[k])/2; }
   var cur=null; M.sleeps.forEach(function(x){ if(x.start===s) cur=x; }); var place=cur&&cur.place||(s===M.since&&M.state==='Asleep'&&M.sinceEv&&M.sinceEv.place)||'';
@@ -1365,7 +1110,7 @@ function bigDur(ms){
 }
 function dayName(t){
   var d0=startOfDay(now()),d=startOfDay(t);
-  if(d===d0)return 'Today'; if(d===d0-DAY)return 'Yesterday';
+  if(d===d0)return 'Today'; if(d===startOfDay(d0-12*HOUR))return 'Yesterday';
   return new Date(t).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
 }
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -1422,7 +1167,7 @@ function build(data){
     if(j>0){ var pv=sleeps[j-1]; if(x.start-pv.end<=75*MIN&&pv.dur>=15*MIN&&minsOfDay(pv.start)>=17*60+45&&x.start-pv.start<=4*HOUR){ pv.bed=true; j--; } }
     x.bedStart=sleeps[j].start; if(x.start>=startOfDay(now())-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
   var bAvg=null;
-  if(bedStarts.length){ bAvg=bedStarts.reduce(function(a,b){return a+b},0)/bedStarts.length; if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
+  if(bedStarts.length){ var bs=bedStarts.slice(-4); bAvg=bs.reduce(function(a,b){return a+b},0)/bs.length; /* the last 4 evenings: a longer average trails when his bedtime moves */ if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
   // a morning nap: from 05:00, still inside the night hours, but after he was properly up (45 min+) from a night sleep
   function morningNap(st,prevEnd){ var m=minsOfDay(st); return m>=5*60&&m<12*60&&prevEnd!=null&&st-prevEnd>=45*MIN; }
   sleeps.forEach(function(x,i){ var pv=sleeps[i-1]; x.kind=(x.long||x.bed||(isNight(x.start)&&!(pv&&(pv.long||pv.kind==='Night')&&morningNap(x.start,pv.end))))?'Night':'Nap'; });
@@ -1449,10 +1194,18 @@ function build(data){
       up=last.filter(function(x){return x>bf}).length, dn=last.filter(function(x){return x<bf}).length;
       if((up===K||dn===K)&&Math.abs(lm-bf)>=Math.max(SHIFT_MIN,SHIFT_PCT*bf)) v=lm; }
     return {n:wk.length, avg:v}; }
+  // awake time by likeness: his own awake times of the last 3 weeks, counting most those that are recent, began around
+  // the same time of day and followed a nap of about the same length. q (0-1) gives that point of the spread instead of the average
+  function like(t,napMin,morn,q){ var L=[], s=0, sw=0, T=minsOfDay(t);
+    wakes.forEach(function(w){ if(w.kind==='Night'||(w.kind==='Morning')!==!!morn||w.dur<30*MIN||w.dur>6*HOUR||w.end>t||w.start<t-21*DAY) return;
+      var p=sleepEnding(w.start), pn=p&&p.kind==='Nap'?p.dur/MIN:null, d=minsOfDay(w.start)-T, e=pn!=null&&napMin!=null?pn-napMin:0;
+      var g=Math.pow(2,-(t-w.start)/DAY/3)*Math.exp(-d*d/7200-e*e/1800)+1e-9; L.push([w.dur/MIN,g]); s+=g*w.dur/MIN; sw+=g; });
+    if(L.length<8) return null; if(q==null) return s/sw;
+    L.sort(function(a,b){return a[0]-b[0]}); for(var i=0,c=0;i<L.length;i++){ c+=L[i][1]; if(c>=q*sw) return L[i][0]; } return L[L.length-1][0]; }
   function blend(base,o){ if(!o.n)return base; var w=Math.min(1,o.n/S.trustN); return (1-w)*base+w*o.avg; }
   var dayWW=blend(typical,own('Day')), mornWW=blend(typical*S.morningPct,own('Morning'));
   var bedToday=bAvg!=null?startOfDay(n)+bAvg*MIN:null;
-  var kindNow='', expected=null, nextSleep=null, napEffect=0, napSlope=null, shortNap=lastSleepKind==='Nap'&&lastSleepDur<S.shortNap*MIN;
+  var kindNow='', expected=null, nextSleep=null, sleepLo=null, sleepHi=null, napEffect=0, napSlope=null, shortNap=lastSleepKind==='Nap'&&lastSleepDur<S.shortNap*MIN;
   if(state==='Awake'){
     var mNow=minsOfDay(n);
     if(lastSleepKind==='Night'){
@@ -1469,24 +1222,28 @@ function build(data){
           P.forEach(function(q){sxy+=(q[0]-mx)*(q[1]-my); sxx+=(q[0]-mx)*(q[0]-mx)});
           var slope=sxx?Math.max(-0.5,Math.min(1,sxy/sxx)):0, napMid=med(P.map(function(q){return q[0]}));
           napEffect=Math.max(-30,Math.min(30,slope*(lastS.dur/MIN-napMid))); napSlope=slope; expected+=napEffect; } } }
+    if(expected!=null){ var lastNapM=lastS&&lastS.kind==='Nap'?lastS.dur/MIN:null, lk=like(since,lastNapM,kindNow==='Morning'); if(lk!=null){ expected=(expected+lk)/2;
+      sleepLo=since+Math.min(expected-5,like(since,lastNapM,kindNow==='Morning',.15))*MIN; sleepHi=since+Math.max(expected+5,like(since,lastNapM,kindNow==='Morning',.85))*MIN; } }
     if(expected!=null)nextSleep=since+expected*MIN;
   }
   // late afternoon: suggest bedtime instead of one more nap
   var isBedtime=false;
   if(state==='Awake'&&kindNow==='Day'&&nextSleep&&bedToday){
-    if(Math.max(nextSleep,n)>=bedToday-60*MIN){   // also when the nap time has passed and it is now close to bedtime: no nap at 19:45
+    if(Math.max(nextSleep,n)>=bedToday-75*MIN){   // also when the nap time has passed and it is now close to bedtime: no nap at 19:45
       var bedWW=blend(dayWW,own('Bedtime'));
-      nextSleep=Math.min(Math.max(since+bedWW*MIN,bedToday-45*MIN),bedToday+90*MIN); isBedtime=true;
+      var lb=like(since,lastS&&lastS.kind==='Nap'?lastS.dur/MIN:null,false), raw=since+(lb!=null?(bedWW+lb)/2:bedWW)*MIN;
+      nextSleep=Math.max(since+60*MIN,Math.min(raw+90*MIN,raw+0.2*(bedToday-raw))); isBedtime=true;   // his awake time, leaning a little towards his usual bedtime
+      if(sleepLo!=null){ sleepLo=Math.min(sleepLo,nextSleep-10*MIN); sleepHi=Math.max(sleepHi,nextSleep+10*MIN); }
     }
   }
   var vits=valid.filter(function(e){return e.type==='Vitamin'});
   var lastEntry=null; for(var j=ev.length-1;j>=0;j--){ if(ev[j].type!=='Undo'&&!ev[j].cancel){lastEntry=ev[j];break;} }
   return {S:S,vits:vits,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
-          nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,isNight:isNight,effNs:ns,
+          nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,like:like,sleepLo:sleepLo,sleepHi:sleepHi,isNight:isNight,effNs:ns,
           curKind:function(t){ if(state!=='Asleep') return ''; if(t-since>=LONG) return 'Night'; var pv=sleeps[sleeps.length-1]; return (isNight(since)&&!(pv&&pv.kind==='Night'&&morningNap(since,pv.end)))?'Night':'Nap'; },lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
 }
 /* ===== label (same as the old app) ===== */
-function label(e){return e.type==='Feed'?(e.side||'Feed'):e.type==='Asleep'?'Asleep':e.type==='Awake'?'Awake':e.type}
+function label(e){return e.type==='Feed'?(e.side||'Feed'):e.type==='Asleep'?'Asleep':e.type==='Awake'?'Awake':e.type==='Vitamin'?'Vitamin D':e.type}
 /* ===== allSleeps (same as the old app) ===== */
 function allSleeps(n){ var a=M.sleeps.slice(); if(M.state==='Asleep') a.push({a:M.sinceEv,b:null,mid:M.sinceMid,start:M.since,end:n,dur:n-M.since,kind:M.curKind(n)}); return a; }
 /* ===== median, dayStats (same as the old app) ===== */
@@ -1548,9 +1305,9 @@ function renderPatterns2(n){
   var P=prev||{};
   // ---- 1. the last 7 days in four numbers
   function tile(lab,big,sub,delta){ return '<div class="p-t"><div class="p-l">'+lab+'</div><div class="p-v">'+big+'</div><div class="p-s">'+sub+'</div>'+delta+'</div>'; }
-  $('pSum').innerHTML='<div class="p-h"><b>Last 7 days</b><span>'+cur.days+' full days · compared with the 7 before</span></div><div class="p-tiles">'+
+  $('pSum').innerHTML='<div class="p-h"><b>Last 7 days</b><span>'+cur.days+' full days, compared with the 7 before</span></div><div class="p-tiles">'+
     tile('Sleep',bigDur(cur.sleep),'a day, naps and night',pDelta(cur.sleep,P.sleep,'dur'))+
-    tile('Longest stretch',cur.stretch!=null?bigDur(cur.stretch):'–','at night without a feed'+(cur.best?' · best '+dur(cur.best,true):''),pDelta(cur.stretch,P.stretch,'dur'))+
+    tile('Longest stretch',cur.stretch!=null?bigDur(cur.stretch):'–','at night without a feed'+(cur.best?', best '+dur(cur.best,true):''),pDelta(cur.stretch,P.stretch,'dur'))+
     tile('Naps',pNum(cur.naps)+'<small> a day</small>',(cur.napLen?dur(cur.napLen,true)+' typical length':''),pDelta(cur.naps,P.naps,'n'))+
     tile('Feeds',pNum(cur.feeds)+'<small> a day</small>',(cur.nightFeeds!=null?pNum(cur.nightFeeds)+' during the night':''),pDelta(cur.feeds,P.feeds,'n'))+'</div>';
 
@@ -1806,7 +1563,16 @@ function nextFeedGap(t,n,longer){
 /* ---------- next feed, nap-aware: in the day he feeds when he wakes, not in the middle of a nap ---------- */
 // typical nap length for a nap starting at time s: the last nap before bedtime is shorter (in his data ~10 min),
 // so evening naps use the evening naps of the last 2 weeks; other naps keep the usual length
-function napLenFor(s,n,fallback,slept){
+function napLenFor(s,n,fallback,slept){ var a=napLenBase(s,n,fallback,slept), b=napLike(s,n,slept||0); return b==null?a:(a+b)/2; }
+// nap length by likeness: his naps of the last 4 weeks (longer than he has slept already), counting most those that are recent,
+// began around the same time of day and after about the same awake time; q picks another point of the spread than the middle
+function napLike(s,n,slept,q){ var T=minsOfDay(s), aw=null, L=[], sw=0, by={}; M.wakes.forEach(function(w){ by[w.end]=w.dur/MIN; });
+  if(by[s]!=null) aw=by[s]; else if(M.state==='Awake'&&s===M.nextSleep) aw=(s-M.since)/MIN;
+  M.sleeps.forEach(function(x){ if(x.kind!=='Nap'||x.dur<10*MIN||x.dur<=slept||x.end>n||x.start===s||x.start<n-28*DAY) return;
+    var d=minsOfDay(x.start)-T, e=aw!=null&&by[x.start]!=null?by[x.start]-aw:0, g=Math.pow(2,-(s-x.start)/DAY/5)*Math.exp(-d*d/16200-e*e/1800)+1e-9; L.push([x.dur,g]); sw+=g; });
+  if(L.length<4) return null; L.sort(function(a,b){return a[0]-b[0]});
+  for(var i=0,c=0;i<L.length;i++){ c+=L[i][1]; if(c>=(q||.5)*sw) return L[i][0]; } return L[L.length-1][0]; }
+function napLenBase(s,n,fallback,slept){
   var bed=(M.bedAvg!=null?M.bedAvg:toMin(M.S.nightStart)), evStart=bed-130, m=minsOfDay(s), eve=m>=evStart&&m<bed;
   function mid(a){ a=a.slice().sort(function(x,y){return x-y}); var k=Math.floor(a.length/2); return a.length%2?a[k]:(a[k-1]+a[k])/2; }
   var cur=null; M.sleeps.forEach(function(x){ if(x.start===s) cur=x; }); var place=cur&&cur.place||(s===M.since&&M.state==='Asleep'&&M.sinceEv&&M.sinceEv.place)||'';
@@ -1981,8 +1747,12 @@ function planNaps(n){
   else if(M.state==='Asleep'&&M.curKind(n)==='Nap'){ var we=Math.max(n+5*MIN,M.since+napLenFor(M.since,n,nl,n-M.since)); out.push({t:n,e:we,wake:true}); t=we+ww; }
   else if(M.state==='Awake'&&M.isBedtime&&M.nextSleep&&M.kindNow!=='Night'){ out.push({t:Math.max(M.nextSleep,n),e:startOfDay(n)+DAY,bed:true,next:true}); return out; }
   else return out;
-  for(var k=0;k<4&&t+20*MIN<bedT-45*MIN;k++){ var l=L(t); out.push({t:t,e:Math.min(t+l,bedT)}); t+=l+ww; }
-  out.push({t:Math.max(bedT,t-ww,n),e:startOfDay(n)+DAY,bed:true});
+  // step through the day with the same awake and nap times, until the next sleep lands near bedtime
+  var lastE=out[out.length-1].e, lastL=(out[0].wake?lastE-M.since:lastE-out[0].t)/MIN, W=function(e,l){ var a=M.like?M.like(e,l,false):null; return a==null?ww:(a*MIN+ww)/2; };
+  t=lastE+W(lastE,lastL);
+  for(var k=0;k<5&&t<bedT-75*MIN;k++){ var l=L(t); out.push({t:t,e:t+l}); lastE=t+l; t=lastE+W(lastE,l/MIN); }
+  // bedtime: after the last nap it follows his awake time; earlier in the day the usual bedtime is the better guess
+  var bw=k<1?.5:k<2?.2:0; out.push({t:Math.max(bw*t+(1-bw)*bedT,lastE+30*MIN,n),e:startOfDay(n)+DAY,bed:true});
   return out;
 }
 function v3Usual(n){ // averages over the last 7 full days
@@ -2315,21 +2085,28 @@ var IC={
 };
 
 /* ======================================================================
-   New design, simple: feed and sleep side by side, one clock for both.
-   Numbers come from the same functions as the old app (above).
+   New design: the day on one dial. Upright: dial, three numbers, three
+   buttons. Sideways (or "Log"): the whole day in detail.
+   Numbers come from the same functions as the classic app (above).
    ====================================================================== */
 // only touch the page when something changed (no flicker, and a button is never swapped out under a finger)
 function setHTML(el,h){ if(typeof el==='string') el=$(el); if(el&&el.__h!==h){ el.innerHTML=h; el.__h=h; return true; } return false; }
-function fitBottom(){ var b=$('bottom'); if(b) document.documentElement.style.setProperty('--bottom',(b.offsetHeight)+'px'); }
-window.addEventListener('resize',fitBottom);
+function upright(){ return window.innerHeight>=window.innerWidth; }
+function fitBottom(){ var b=$('bottom'), R=document.documentElement.style; if(!b) return;
+  // on the home screen iOS can give a page that is shorter than the screen; then the room for the home bar is already there
+  var alone=navigator.standalone||matchMedia('(display-mode: standalone)').matches, gap=upright()?Math.max(screen.height,screen.width)-window.innerHeight:0;
+  if(alone&&gap>=20) R.setProperty('--sab','0px'); else R.removeProperty('--sab');
+  if(upright()) R.setProperty('--bottom',b.offsetHeight+'px'); }
+window.addEventListener('resize',function(){ fitBottom(); if(M) render(); });
 function nextSideOf(lf){ return lf&&lf.first==='Left'?'Right':lf&&lf.first==='Right'?'Left':''; }
 function rel(ms){ return ms>=0?'in '+dur(ms,true):dur(-ms,true)+' ago'; }
-
+function sideTxt(s){ return s==='Both'?'both sides':s?s.toLowerCase()+' side':''; }
 
 function render(){
   if(!M) return; var n=now();
+  if(PICK&&PICK.until<Date.now()) PICK=null;
   renderSky(n); renderTop(n); renderNotices(n); renderDial(n); renderVit(n); renderSide(n); renderDock(n);
-  var mu=$('mUndo'); if(mu&&M.lastEntry&&!mu.classList.contains('arm')) mu.querySelector('small').textContent=label(M.lastEntry)+' at '+hm(M.lastEntry.t)+(M.lastEntry.row?'':' · not saved yet');
+  var mu=$('mUndo'); if(mu&&M.lastEntry&&!mu.classList.contains('arm')) mu.querySelector('small').textContent=label(M.lastEntry)+' at '+hm(M.lastEntry.t)+(M.lastEntry.row?'':', not saved yet');
   if($('pSum')&&$('sheet').classList.contains('on')) renderPatterns2(n);
 }
 var SKY='';
@@ -2338,103 +2115,120 @@ function renderSky(n){
   if(k===SKY) return; SKY=k; var h=document.documentElement;
   ['sky-day','sky-nap','sky-night'].forEach(function(c){ h.classList.toggle(c,c===k); });
 }
-function starsSize(){} function starsKick(){}
 
-/* ---------- the day dial: midnight at the bottom, noon at the top, time runs clockwise ---------- */
-var SELDAY=0, TLD=null, TLREF=null, DIAL_DONE=0;
-var CX=220, CY=220, R_SLEEP=166, R_FEED=128;
+/* ---------- the dial: midnight at the bottom, noon at the top, time runs clockwise ---------- */
+var SELDAY=0, TLD=null, PICK=null, DIAL_DONE=0;
+var CX=220, CY=220, R0=151, R1=181, R_FEED=131;
 function polar(r,phi){ var a=phi*Math.PI/180; return [CX-r*Math.sin(a), CY+r*Math.cos(a)]; }
-function arcD(r,p1,p2){ var a=polar(r,p1), b=polar(r,p2), big=(p2-p1)>180?1:0; return 'M'+a[0].toFixed(1)+' '+a[1].toFixed(1)+' A'+r+' '+r+' 0 '+big+' 1 '+b[0].toFixed(1)+' '+b[1].toFixed(1); }
-function dayStartOff(n,off){ var d=new Date(startOfDay(n)); d.setDate(d.getDate()-off); return d.getTime(); }
+function xy(r,phi){ var p=polar(r,phi); return p[0].toFixed(1)+' '+p[1].toFixed(1); }
+function arcD(r,p1,p2){ return 'M'+xy(r,p1)+' A'+r+' '+r+' 0 '+((p2-p1)>180?1:0)+' 1 '+xy(r,p2); }
+// a piece of the ring that starts and ends exactly at its two times, with softly rounded corners
+function ringD(p1,p2){ if(p2-p1<1.2) p2=p1+1.2; if(p2-p1>359.9) p2=p1+359.9; var c=Math.min(6,(p2-p1)*Math.PI/180*R0/2.01), o=c/R1*180/Math.PI, i=c/R0*180/Math.PI, big=(p2-p1)>180?1:0;
+  return 'M'+xy(R1,p1+o)+' A'+R1+' '+R1+' 0 '+big+' 1 '+xy(R1,p2-o)+' Q'+xy(R1,p2)+' '+xy(R1-c,p2)+' L'+xy(R0+c,p2)+' Q'+xy(R0,p2)+' '+xy(R0,p2-i)+
+    ' A'+R0+' '+R0+' 0 '+big+' 0 '+xy(R0,p1+i)+' Q'+xy(R0,p1)+' '+xy(R0+c,p1)+' L'+xy(R1-c,p1)+' Q'+xy(R1,p1)+' '+xy(R1,p1+o)+'Z'; }
+function dayStartOff(n,off){ var d=new Date(n); d.setHours(12,0,0,0); d.setDate(d.getDate()-off); return startOfDay(d.getTime()); }
 
+// next feed and next sleep, ready to show: label, time, "in …", the likely window, and how urgent it is
 function nextFeedPart(n){ var lf=M.feeds[M.feeds.length-1]; if(!lf) return {t:'–',rel:'no feeds yet',tone:''};
-  var nf=nextFeedAt(lf,n); if(!nf) return {t:'–',rel:'',tone:''}; var df=nf.t-n, tone=df<=-20*MIN?'bad':df<=2*MIN?'warn':df<=30*MIN?'soon':'';
-  return {t:Math.abs(df)<=2*MIN?'Now':'~'+hm(nf.t),rel:df>2*MIN?'in '+dur(df,true):df<-2*MIN?dur(-df,true)+' late':'due',tone:tone,nf:nf,lf:lf}; }
+  var nf=nextFeedAt(lf,n); if(!nf) return {t:'–',rel:'',tone:'',lf:lf}; var df=nf.t-n, tone=df<=-20*MIN?'bad':df<=2*MIN?'warn':df<=30*MIN?'soon':'';
+  return {t:Math.abs(df)<=2*MIN?'Now':hm(nf.t),rel:df>2*MIN?'in '+dur(df,true):df<-2*MIN?dur(-df,true)+' late':'due',tone:tone,nf:nf,lf:lf,note:nf.beforeBed?'before bed':nf.afterNap?'after the nap':sideTxt(nextSideOf(lf))}; }
+function span2(a,b){ return hm(a)+'–'+hm(b); }
 function nextSleepPart(n){ var st=M.state, plan=planNaps(n), mp=missedPress(n), us=v3Usual(n);
-  if(st==='Asleep'){ if(M.curKind(n)==='Night'){ if(us&&us.up!=null){ var up=startOfDay(n)+us.up*MIN; if(up<n-12*HOUR)up+=DAY; if(up>n+12*HOUR)up-=DAY; return {lab:'Usually up',t:'~'+fmtTod(us.up),rel:rel(up-n),tone:''}; } return null; }
+  if(st==='Asleep'){ if(M.curKind(n)==='Night'){ if(us&&us.up!=null){ var up=startOfDay(n)+us.up*MIN; if(up<n-12*HOUR)up+=DAY; if(up>n+12*HOUR)up-=DAY; return {lab:'Usually up',t:fmtTod(us.up),rel:up>n?rel(up-n):'any time now',tone:''}; } return null; }
     if(mp) return {lab:'Check',t:'Still asleep?',rel:'see the note',tone:'warn'};
-    if(plan[0]&&plan[0].wake) return {lab:'Likely awake',t:'~'+hm(plan[0].e),rel:rel(plan[0].e-n),tone:''}; return null; }
+    if(plan[0]&&plan[0].wake){ var w=plan[0].e, sl=n-M.since, lo=napLike(M.since,n,sl,.15), hi=napLike(M.since,n,sl,.85);
+      return {lab:'Likely awake',t:hm(w),rel:rel(w-n),tone:'',lo:lo?Math.max(n,Math.min(M.since+lo,w)):null,hi:hi?Math.max(M.since+hi,w):null}; } return null; }
   if(st==='Awake'){ if(mp) return {lab:'Check',t:'Not logged?',rel:'see the note',tone:'warn'};
     if(M.kindNow==='Night'||M.kindNow==='Evening') return {lab:M.kindNow==='Night'?'Night waking':'Evening',t:'Back down',rel:'after the feed',tone:''};
     if(M.nextSleep){ var dn=M.nextSleep-n, wd=M.nextSleep-M.S.windDown*MIN, tn=n>=M.nextSleep+15*MIN?'bad':n>=wd?'warn':'';
-      return {lab:(M.isBedtime?'Bedtime':'Next nap')+(n>=wd&&dn>0?', wind down':''),t:'~'+hm(M.nextSleep),rel:dn>0?'in '+dur(dn,true):dur(-dn,true)+' over',tone:tn}; } }
+      return {lab:M.isBedtime?'Bedtime':'Next nap',t:hm(M.nextSleep),rel:dn>0?'in '+dur(dn,true):dur(-dn,true)+' over',tone:tn,lo:M.sleepLo,hi:M.sleepHi}; } }
   return null; }
+function rangeTxt(p){ return p&&p.lo&&p.hi&&p.hi-p.lo>=6*MIN?span2(p.lo,p.hi):''; }
+
+function now3(n,nfp,nsp){ var lf=nfp.lf, f=function(cls,lab,val,l1,l2,rg){ return '<div class="n3 '+cls+'"><span>'+lab+'</span><b'+(/\d|^–|^Now/.test(val)?'':' class="word"')+'>'+val+'</b>'+(l1?'<em>'+l1+'</em>':'')+(l2?'<em class="'+(rg?'rg':'rg')+'">'+l2+'</em>':'')+'</div>'; };
+  var ft=nfp.tone==='warn'||nfp.tone==='bad'?' '+nfp.tone:'';
+  return f('feed','Last feed',lf?bigDur(n-lf.end):'–',lf?'since '+hm(lf.end):'none yet',lf?sideTxt(lf.side):'')+
+    f('feed'+ft,'Next feed',nfp.t,lf?nfp.rel:'',nfp.note||'')+
+    f('sleep'+(nsp&&nsp.tone?' '+nsp.tone:''),nsp?nsp.lab:'Sleep',nsp?nsp.t:'–',nsp?nsp.rel:'',rangeTxt(nsp)); }
+
+// while it is night the evening before belongs on the ring too: from when he was put down (nothing is expected there yet)
+function nightFrom(n,d0){ var night=M.state==='Asleep'?M.curKind(n)==='Night':M.kindNow==='Night'; if(!night||n-d0>11*HOUR) return d0;
+  var t=M.state==='Asleep'?M.since:n; for(var i=M.sleeps.length-1;i>=0;i--){ var q=M.sleeps[i]; if(q.kind!=='Night'||t-q.end>3*HOUR) break; t=q.start; }
+  return t<d0&&d0-t<9*HOUR?t:d0; }
 
 function renderDial(n){
-  var off=SELDAY, live=off===0, d0=dayStartOff(n,off), d1=dayEnd(d0), span=d1-d0, ph=function(t){return Math.max(0,Math.min(360,(t-d0)/span*360))};
-  var sl=allSleeps(n), fd=M.feeds.filter(function(f){return f.start>=d0&&f.start<d1}), plan=live?planNaps(n):[], nfp=live?nextFeedPart(n):null, nf=nfp&&nfp.nf;
-  var draw=DIAL_DONE?'':' draw', s='', f='', p='', k=0;
-  // night shading behind the rings: 20:00 to 06:00
-  var night='<path class="d-night" d="'+arcD(168,300,450)+'"/>';
-  sl.forEach(function(x){ if(x.end>d0&&x.start<d1){ var a=ph(x.start), e=ph(Math.min(x.end,d1)); if(e-a<4) e=Math.min(360,a+4); var lv=!x.b&&live;
-    s+='<path pathLength="1" class="d-slp'+(isNap(x)?' nap':'')+(lv?' live':'')+draw+'" style="animation-delay:'+(0.1+k*0.07).toFixed(2)+'s" d="'+arcD(R_SLEEP,a,e)+'"/>'; k++; } });
-  plan.forEach(function(q){ var a=q.wake?n:q.t, e=Math.min(q.e,d1); if(e>a&&a<d1){ var pa=ph(a), pe=ph(e); if(pe-pa<4) pe=Math.min(360,pa+4); p+='<path class="d-plan" d="'+arcD(R_SLEEP,pa,pe)+'"/>'; } });
-  fd.forEach(function(x,i){ var c=polar(R_FEED,ph(x.start)); f+='<circle class="d-f'+draw+'" style="animation-delay:'+(0.5+i*0.06).toFixed(2)+'s" cx="'+c[0].toFixed(1)+'" cy="'+c[1].toFixed(1)+'" r="9"/>'; });
-  if(nf&&nf.t>n&&nf.t<d1){ var cn=polar(R_FEED,ph(nf.t)); f+='<circle class="d-fn'+(nfp.tone==='warn'||nfp.tone==='bad'||nfp.tone==='soon'?' due':'')+'" cx="'+cn[0].toFixed(1)+'" cy="'+cn[1].toFixed(1)+'" r="9"/>'; }
+  var off=SELDAY, live=off===0, d0=dayStartOff(n,off), d1=dayEnd(d0), span=d1-d0, from=live?nightFrom(n,d0):d0, ph=function(t){return Math.max((from-d0)/span*360,Math.min(360,(t-d0)/span*360))};
+  var sl=allSleeps(n), fd=M.feeds.filter(function(f){return f.start>=from&&f.start<d1}), plan=live?planNaps(n):[], nfp=live?nextFeedPart(n):null, nsp=live?nextSleepPart(n):null, nf=nfp&&nfp.nf;
+  var s='', f='', p='', x='', pk=function(k){ return PICK&&PICK.key===k?' pick':''; };
+  sl.forEach(function(q){ if(q.end>from&&q.start<d1) s+='<path class="d-slp'+(q.kind==='Nap'?' nap':'')+(!q.b&&live?' live':'')+pk('s'+q.start)+'" d="'+ringD(ph(q.start),ph(Math.min(q.end,d1)))+'"/>'; });
+  plan.forEach(function(q,i){ var a=q.wake?n:q.t, e=Math.min(q.e,d1); if(e>a&&a<d1) p+='<path class="d-plan'+pk('p'+i)+'" d="'+ringD(ph(a),ph(e))+'"/>'; });
+  fd.forEach(function(q){ var c=polar(R_FEED,ph(q.start)), X=c[0].toFixed(1), Y=c[1].toFixed(1); f+='<g class="d-f'+pk('f'+q.start)+'"><circle cx="'+X+'" cy="'+Y+'" r="10"/><text x="'+X+'" y="'+Y+'">'+(q.side==='Both'?'B':q.side.charAt(0))+'</text></g>'; });
+  if(nf&&nf.t>n&&nf.t<d1){ var cn=polar(R_FEED,ph(nf.t)), nx=nextSideOf(nfp.lf); x+='<g class="d-fn'+(nfp.tone?' due':'')+pk('nf')+'"><circle cx="'+cn[0].toFixed(1)+'" cy="'+cn[1].toFixed(1)+'" r="9.5"/><text x="'+cn[0].toFixed(1)+'" y="'+cn[1].toFixed(1)+'">'+nx.charAt(0)+'</text></g>'; }
+  if(nsp&&nsp.lo&&nsp.hi&&nsp.hi>n&&nsp.lo<d1) x+='<path class="d-win" d="'+arcD(R0-5,ph(Math.max(nsp.lo,n)),Math.max(ph(Math.max(nsp.lo,n))+1,ph(Math.min(nsp.hi,d1))))+'"/>';
+  if(live&&M.state==='Awake'&&n-M.since>3*MIN) x+='<path class="d-aw" d="'+arcD((R0+R1)/2,ph(M.since)+1.5,Math.max(ph(M.since)+2,ph(n)))+'"/>';
+  if(PICK&&PICK.key==='w') x+='<path class="d-gap" d="'+ringD(ph(PICK.a),ph(PICK.b))+'"/>';
   var ticks='', labs='';
-  for(var h=0;h<24;h+=3){ var a=polar(184,h*15), b=polar(h%6?190:193,h*15); ticks+='<line class="d-tk" x1="'+a[0].toFixed(1)+'" y1="'+a[1].toFixed(1)+'" x2="'+b[0].toFixed(1)+'" y2="'+b[1].toFixed(1)+'"/>'; }
-  [[0,'00'],[6,'06'],[12,'12'],[18,'18']].forEach(function(l){ var c=polar(209,l[0]*15); labs+='<text class="d-h" x="'+c[0].toFixed(1)+'" y="'+c[1].toFixed(1)+'">'+l[1]+'</text>'; });
-  var hand=''; if(live){ var ha=polar(143,ph(n)), hb=polar(188,ph(n)); hand='<line class="d-hand" x1="'+ha[0].toFixed(1)+'" y1="'+ha[1].toFixed(1)+'" x2="'+hb[0].toFixed(1)+'" y2="'+hb[1].toFixed(1)+'"/><circle class="d-hd" cx="'+hb[0].toFixed(1)+'" cy="'+hb[1].toFixed(1)+'" r="6.5"/>'; }
-  var tot=sl.reduce(function(a,x){return a+Math.max(0,Math.min(x.end,d1,live?n:d1)-Math.max(x.start,d0))},0), nn=M.sleeps.filter(function(x){return isNap(x)&&x.start>=d0&&x.start<d1}).length;
-  TLD={d0:d0,d1:d1,n:live?n:d1,sl:sl,fd:fd,plan:plan,nf:nf,tot:tot,nn:nn};
-  // the middle of the dial
-  var c='';
-  if(live){ var st=M.state, nsp=nextSleepPart(n), ftone=nfp.tone, stl, big;
-    if(st==='Asleep'){ stl=(M.curKind(n)==='Night'?'Night sleep':'Napping')+', since '+hm(M.since); big=bigDur(n-M.since); }
-    else if(st==='Awake'){ stl=(M.kindNow==='Night'?'Awake in the night':'Awake')+', since '+hm(M.since); big=bigDur(n-M.since); }
-    else { stl='Sleep'; big='–'; }
-    var lf=nfp.lf;
-    c='<div class="c-st">'+stl+'</div><div class="c-big">'+big+'</div><div class="c-cols">'+
-      '<div class="cc feed'+(ftone==='warn'||ftone==='bad'?' '+ftone:'')+'"><i></i><span>'+(nfp.nf&&nfp.nf.beforeBed?'Feed before bed':'Feed')+'</span><b>'+nfp.t+'</b><em>'+nfp.rel+'</em></div>'+
-      '<div class="cc sleep'+(nsp&&nsp.tone?' '+nsp.tone:'')+'"><i></i><span>'+(nsp?nsp.lab:'Sleep')+'</span><b>'+(nsp?nsp.t:'–')+'</b><em>'+(nsp?nsp.rel:'')+'</em></div></div>'+
-      (lf?'<div class="c-last">last feed '+bigPlain(n-lf.end)+' ago</div>':'');
-  } else { var dd=new Date(d0); c='<div class="c-st">'+dd.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})+'</div><div class="c-big">'+(tot?bigDur(tot):'–')+'</div><div class="c-cols"><div class="cc feed"><i></i><span>Feeds</span><b>'+fd.length+'</b><em></em></div><div class="cc sleep"><i></i><span>Naps</span><b>'+nn+'</b><em></em></div></div>'; }
-  var ro='';
-  if(live){ var lf2=nfp.lf, nsp2=nextSleepPart(n), tn=(nfp.tone==='warn'||nfp.tone==='bad')?' '+nfp.tone:'',
-      nx=nfp.t==='Now'?'Feed due'+(nfp.rel.indexOf('late')>0?'<br><small>'+nfp.rel+'</small>':''):(nfp.t==='–'?'':'Next '+(nfp.nf&&nfp.nf.beforeBed?'before bed ':'')+nfp.t+'<br><small>'+nfp.rel+'</small>');
-    ro='<div class="readout"><div class="ro feed"><span>Last feed</span><b>'+(lf2?bigDur(n-lf2.end)+'<small>ago</small>':'–')+'</b><em>'+(lf2?hm(lf2.start)+(lf2.side?', '+(lf2.side==='Both'?'both sides':lf2.side.toLowerCase()):''):'no feeds yet')+'</em>'+(nx?'<p class="nx'+tn+'">'+nx+'</p>':'')+'</div>'+
-      '<div class="ro sleep'+(nsp2&&nsp2.tone?' '+nsp2.tone:'')+'"><span>'+(nsp2?nsp2.lab:'Sleep')+'</span><b'+(nsp2&&!/\d/.test(nsp2.t)?' class="word"':'')+'>'+(nsp2?nsp2.t:'–')+'</b><em>'+(nsp2?nsp2.rel:'')+'</em></div></div>'; }
-  var msg=$('tlMsg')?$('tlMsg').innerHTML:'';
-  var back=live?'':'<button class="back" onclick="selDay(0)">Back to today</button>';
-  var h='<div class="dialbox"><div class="dial" onclick="dialTap(event)"><svg viewBox="0 0 440 440" role="img" aria-label="The day as a dial: sleep on the outer ring, feeds on the inner ring">'+
-    '<circle class="d-disc" cx="'+CX+'" cy="'+CY+'" r="196"/>'+night+'<circle class="d-track" cx="'+CX+'" cy="'+CY+'" r="'+R_SLEEP+'"/><circle class="d-ftrack" cx="'+CX+'" cy="'+CY+'" r="'+R_FEED+'"/>'+ticks+labs+p+s+f+hand+'</svg><div class="d-mid" id="dmid">'+c+'</div></div></div>'+ro+
-    back+'<div class="tl-msg" id="tlMsg"></div>';
-  if(setHTML('today',h)&&msg) $('tlMsg').innerHTML=msg;
+  for(var h=0;h<24;h++) ticks+='<path class="d-tk'+(h%6?'':' q')+'" d="M'+xy(R1+.5,h*15)+' L'+xy(h%6?R1-5:R1-9,h*15)+'"/>';
+  [0,6,12,18].forEach(function(q){ var c=polar(212,q*15); labs+='<text class="d-h" x="'+c[0].toFixed(1)+'" y="'+c[1].toFixed(1)+'">'+pad(q)+'</text>'; });
+  if(live) x+='<path class="d-hand" d="M'+xy(R0-3,ph(n))+' L'+xy(R1+6,ph(n))+'"/><circle class="d-hd" cx="'+polar(R1+7,ph(n))[0].toFixed(1)+'" cy="'+polar(R1+7,ph(n))[1].toFixed(1)+'" r="6"/>';
+  var tot=sl.reduce(function(a,q){return a+Math.max(0,Math.min(q.end,d1,live?n:d1)-Math.max(q.start,d0))},0), nn=sl.filter(function(q){return isNap(q)&&q.start>=d0&&q.start<d1}).length;   // the nap he is in counts too, as in the classic app
+  TLD={d0:d0,d1:d1,from:from,n:live?n:d1,sl:sl,fd:fd,plan:plan,nf:nf,tot:tot,nn:nn};
+  // the middle: how long he has been awake or asleep; or what you tapped on
+  var st, big, sub, word='', ed='';
+  if(PICK){ st=PICK.st; big=PICK.big; sub=PICK.sub; if(PICK.ref) ed='<button class="c-edit" onclick="event.stopPropagation();pickEdit()">Edit</button>'; }
+  else if(live){ var on=M.state==='Asleep';
+    st=on?(M.curKind(n)==='Night'?'Asleep':'Napping'):M.state==='Awake'?(M.kindNow==='Night'?'Awake in the night':'Awake'):'Sleep';
+    big=M.state?bigDur(n-M.since):'–'; sub=M.state?'since '+hm(M.since):'Tap “Fell asleep”'; }
+  else { st=new Date(d0+12*HOUR).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}); big=tot?bigDur(tot):'–'; sub='asleep, '+nn+' nap'+(nn===1?'':'s')+', '+fd.length+' feeds'; }
+  var us=v3Usual(n), up=(us&&us.up!=null?us.up:toMin(M.S.nightEnd))/4, bd=(M.bedAvg!=null?M.bedAvg:toMin(M.S.nightStart))/4;
+  var html='<div class="dialbox"><div class="dial'+(PICK?' picked':'')+(DIAL_DONE?'':' first')+'" onclick="dialTap(event)" style="--up:'+up.toFixed(1)+';--bed:'+bd.toFixed(1)+'"><svg viewBox="0 0 440 440" aria-hidden="true"><circle class="d-disc" cx="220" cy="220" r="192"/></svg><div class="rim"></div>'+
+    '<svg viewBox="0 0 440 440" role="img" aria-label="The day as a dial: sleep on the ring, feeds inside it"><circle class="d-track" cx="220" cy="220" r="'+(R0+R1)/2+'"/>'+ticks+labs+p+'<g class="d-day">'+s+f+'</g>'+x+'</svg>'+
+    '<div class="d-mid'+(PICK&&PICK.fresh?' in':'')+'" id="dmid"><div class="c-st">'+st+'</div><div class="c-big'+(/\d|^–/.test(big)?(/^\d\d<.*>h/.test(big)?' long':''):' word')+'">'+big+'</div><div class="c-sub">'+sub+'</div>'+ed+'</div></div></div>'+
+    (live?'<div class="now3" id="now3">'+now3(n,nfp,nsp)+'</div>':'<button class="back" onclick="selDay(0)">Back to today</button>');
+  setHTML('today',html); setHTML('now3b',live?'<div class="now3" style="display:grid;margin:0 0 16px">'+now3(n,nfp,nsp)+'</div>':'');
+  if(PICK) PICK.fresh=false;
   DIAL_DONE=1;
 }
-function bigPlain(ms){ return dur(ms,true); }
-function selDay(i){ SELDAY=i; TLREF=null; DAYS_OPENED=1; render(); }
-var DAYS_OPENED=0;
+function selDay(i){ SELDAY=i; PICK=null; render(); }
 
-function dialTap(ev){ if(!TLD) return; var D=TLD, svg=ev.currentTarget.querySelector('svg'), r=svg.getBoundingClientRect(), sc=r.width/440;
-  var x=(ev.clientX-r.left)/sc-CX, y=(ev.clientY-r.top)/sc-CY, rad=Math.sqrt(x*x+y*y); if(rad<110||rad>205) return;
+// tap the dial: the middle tells what is there for a few seconds; tap the middle to go back
+function dialTap(ev){ if(!TLD) return; var D=TLD, r=ev.currentTarget.getBoundingClientRect(), sc=r.width/440;
+  var x=(ev.clientX-r.left)/sc-CX, y=(ev.clientY-r.top)/sc-CY, rad=Math.sqrt(x*x+y*y);
+  if(rad<108||rad>212){ if(PICK){ PICK=null; render(); } return; }
   var phi=Math.atan2(-x,y)*180/Math.PI; if(phi<0) phi+=360;
-  var t=D.d0+phi/360*(D.d1-D.d0), tol=(D.d1-D.d0)/55, msg='', ref=null, feedLane=rad<147;
-  var s0=D.sl.filter(function(x){return t>=x.start-tol&&t<=x.end+tol})[0], f0=D.fd.filter(function(f){return Math.abs(f.start-t)<=tol*1.3})[0], p0=D.plan.filter(function(p){return t>=(p.wake?D.n:p.t)-tol&&t<=p.e+tol})[0];
-  if(feedLane&&f0){ msg='Feed '+hm(f0.start)+(f0.side?', '+(f0.side==='Both'?'both sides':f0.side.toLowerCase()):'')+(f0.interval&&f0.interval<12*HOUR?', '+dur(f0.interval,true)+' after the last':''); ref={t:f0.start,kind:'feed',ref:f0}; }
-  else if(feedLane&&D.nf&&Math.abs(D.nf.t-t)<=tol*1.5) msg='Next feed ~'+hm(D.nf.t);
-  else if(!feedLane&&s0){ msg=(s0.kind==='Night'?'Night sleep ':'Nap ')+hm(s0.start)+'–'+(s0.b===null?'now':hm(s0.end))+', '+dur(s0.end-s0.start,true)+((s0.place||(s0.a&&s0.a.place))?', '+esc(s0.place||s0.a.place):''); if(s0.b!==null) ref={t:s0.start,kind:'sleep',ref:s0}; }
-  else if(!feedLane&&p0) msg=p0.bed?'Bedtime ~'+hm(p0.t):p0.wake?'Likely awake ~'+hm(p0.e):(p0.next?'Next nap ~':'Expected nap ~')+hm(p0.t);
-  else if(!feedLane&&t<=D.n+tol){ var all=allSleeps(M.sleeps.length?D.n:D.n), pv=null, nx=null; all.forEach(function(x){ if(x.end<=t&&(!pv||x.end>pv.end)) pv=x; if(x.start>=t&&(!nx||x.start<nx.start)) nx=x; });
-    var a=pv&&pv.end>D.d0?pv.end:D.d0, b=nx&&nx.start<D.d1?nx.start:D.n; msg=(nx?'Awake ':'Awake since ')+hm(a)+(nx?'–'+hm(b):'')+', '+dur(b-a,true); }
-  TLREF=ref; var el=$('tlMsg'); clearTimeout(window.TLT);
-  if(!msg){ el.innerHTML=''; return; }   // an empty spot (later today, or between dots): nothing to say
-  el.className='tl-msg in'; el.innerHTML='<span>'+msg+'</span>'+(ref?'<button onclick="tlEdit()">Edit</button>':''); setTimeout(function(){ el.classList.remove('in'); },400);
-  window.TLT=setTimeout(function(){ el.innerHTML=''; TLREF=null; },10000);
+  var t=D.d0+phi/360*(D.d1-D.d0); if(D.from<D.d0&&t-(D.d1-D.d0)>=D.from-10*MIN) t-=D.d1-D.d0; var tol=(D.d1-D.d0)/60, inner=rad<146, P=null;
+  var near=function(a,f,m){ var b=null, bd=m; a.forEach(function(q){ var d=Math.abs(f(q)-t); if(d<=bd){ bd=d; b=q; } }); return b; };
+  var hit=function(q){ return t>=q.start&&t<=q.end; }, close=function(q){ return t>=q.start-tol&&t<=q.end+tol; };
+  if(inner){ var f0=near(D.fd,function(f){return f.start},tol*2.2);
+    if(D.nf&&Math.abs(D.nf.t-t)<=tol*2.2&&(!f0||Math.abs(D.nf.t-t)<Math.abs(f0.start-t))) P={key:'nf',st:'Next feed',big:hm(D.nf.t),sub:rel(D.nf.t-now())};
+    else if(f0) P={key:'f'+f0.start,st:'Feed'+(f0.side?', '+sideTxt(f0.side):''),big:hm(f0.start),sub:f0.interval&&f0.interval<12*HOUR?dur(f0.interval,true)+' after the last':'',ref:{t:f0.start,kind:'feed',ref:f0}}; }
+  else { var s0=D.sl.filter(hit)[0]||D.sl.filter(close)[0], pi=-1; D.plan.forEach(function(p,i){ if(pi<0&&t>=(p.wake?D.n:p.t)-tol/2&&t<=p.e+tol/2) pi=i; }); var p0=D.plan[pi];
+    if(s0){ var pl=s0.place||(s0.a&&s0.a.place)||''; P={key:'s'+s0.start,st:(s0.kind==='Night'?'Night sleep':'Nap')+(pl?', '+esc(pl):''),big:bigDur(s0.end-s0.start),sub:hm(s0.start)+'–'+(s0.b===null?'now':hm(s0.end)),ref:s0.b===null?null:{t:s0.start,kind:'sleep',ref:s0}}; }
+    else if(p0) P=p0.wake?{key:'p'+pi,st:'Likely awake',big:hm(p0.e),sub:rel(p0.e-now())}:{key:'p'+pi,st:p0.bed?'Bedtime':p0.next?'Next nap':'Expected nap',big:hm(p0.t),sub:p0.bed?rel(p0.t-now()):'for about '+dur(p0.e-p0.t,true)};
+    else if(t<=D.n+tol){ var all=allSleeps(now()), pv=null, nx=null; all.forEach(function(q){ if(q.end<=t&&(!pv||q.end>pv.end)) pv=q; if(q.start>=t&&(!nx||q.start<nx.start)) nx=q; });
+      if(pv||nx){ var a=pv?pv.end:D.d0, b=nx?nx.start:now(); P={key:'w',st:'Awake',big:bigDur(b-a),sub:hm(a)+'–'+(nx?hm(b):'now'),a:a,b:b}; } } }
+  if(P&&PICK&&PICK.key===P.key) P=null;     // tapping the same thing again puts it back
+  PICK=P; if(P){ P.fresh=true; P.until=Date.now()+9000; clearTimeout(window.PKT); window.PKT=setTimeout(render,9100); }
+  render();
 }
-function tlEdit(){ if(TLREF){ ITEMS=[TLREF]; openItem(0); } }
+function pickEdit(){ if(PICK&&PICK.ref){ ITEMS=[PICK.ref]; PICK=null; openItem(0); render(); } }
 
 /* ---------- vitamin D ---------- */
 function renderVit(n){
   var S=M.S; if(S.vitOn===false||NIGHT_ON){ setHTML('vit',''); return; }
   var td=vitToday(n), late=!td.length&&minsOfDay(n)>=toMin(S.vitTime||'10:00');
-  setHTML('vit',td.length?'<button class="vitr done" onclick="vitTap()"><span class="vi">'+IC.check+'</span><span class="vt">Vitamin D<span>Given at '+hm(td[0].t)+', tap to change</span></span></button>'
-    :'<div class="vitr'+(late?' late':'')+'"><span class="vi">'+IC.drop+'</span><span class="vt">Vitamin D<span>'+(late?'Not given yet, past '+(S.vitTime||'10:00'):'Not given yet today')+'</span></span><button class="give" onclick="act(\'Vitamin D\',this)">Mark given</button></div>');
+  setHTML('vit',td.length?'<button class="vitr done" onclick="vitTap()"><span class="vi">'+IC.check+'</span><span class="vt">Vitamin D at '+hm(td[0].t)+'<span>Given at '+hm(td[0].t)+'</span></span></button>'
+    :'<div class="vitr'+(late?' late':'')+'"><span class="vi">'+IC.drop+'</span><span class="vt">Vitamin D</span><button class="give" onclick="act(\'Vitamin D\',this)">Mark given</button></div>');
 }
 
-/* ---------- details beside the dial (sideways): numbers, a strip of days, the log ---------- */
-var LISTS={}, SEEN=null;
+/* ---------- the day in detail: beside the dial when sideways, in a sheet ("Log") when upright ---------- */
+var LISTS={}, SEEN=null, LOGOPEN=false;
 function openFrom(list,i){ ITEMS=LISTS[list]||[]; openItem(i); }
+function openLog(){ if(!M) return; openSheet('<h3>Log</h3><div id="logHost"></div>'); $('logHost').appendChild($('side')); LOGOPEN=true; render(); }
+function sideHome(){ var s=$('side'); if(s&&s.parentNode!==$('app')) $('app').appendChild(s); LOGOPEN=false; if(SELDAY){ SELDAY=0; PICK=null; if(M) render(); } }
+var _openSheet=openSheet, _closeSheet=closeSheet;
+openSheet=function(h){ if(LOGOPEN) sideHome(); _openSheet(h); $('sheet').scrollTop=0; };
+closeSheet=function(){ _closeSheet(); if(LOGOPEN) setTimeout(function(){ if(!$('sheet').classList.contains('on')&&LOGOPEN) sideHome(); },320); };
 function dayEntries(a,b,n){
   var sl=allSleeps(n), nights={}, evs=[];
   nightsList().forEach(function(x){ nights[x.start]=x; });
@@ -2442,7 +2236,7 @@ function dayEntries(a,b,n){
     evs.push({cls:'feed',key:'f'+f.start,t:f.start,tm:hm(f.start),title:'Feed'+(f.side?', '+(f.side==='Both'?'both sides':f.side.toLowerCase()):''),sub:(gap?dur(f.interval,true)+' after the last':'')+(f.presses>1?(gap?', ':'')+f.presses+' presses':''),ref:{t:f.start,kind:'feed',ref:f}}); } });
   sl.forEach(function(x){ if(x.start>=a&&x.start<b){ var live=!x.b, k=x.kind==='Night'?'Night':'Nap', pl=x.place||(x.a&&x.a.place)||'', ng=nights[x.start], parts=[],
       w=M.wakes.filter(function(w){return w.end===x.start})[0];
-    parts.push(live?'since '+hm(x.start):hm(x.start)+'–'+hm(x.end)+(startOfDay(x.end)!==startOfDay(x.start)?' ('+dayName(x.end).toLowerCase()+')':''));
+    parts.push(live?'since '+hm(x.start):hm(x.start)+'–'+hm(x.end));
     if(pl) parts.push(esc(pl)); if(ng&&!live) parts.push(ng.feeds+' feed'+(ng.feeds===1?'':'s')+', longest '+dur(ng.stretch,true));
     if(w&&w.dur>=20*MIN&&w.kind!=='Night') parts.push('after '+dur(w.dur,true)+' awake');
     if(x.mid&&x.mid.length&&!ng) parts.push('woke briefly');
@@ -2459,6 +2253,7 @@ function miniDial(a,n,sel,lab,i){
   return '<button class="md'+(sel?' sel':'')+'" onclick="selDay('+i+')" aria-label="'+lab+'"><svg viewBox="0 0 44 44"><circle class="m-t" cx="22" cy="22" r="16.5"/>'+s+'<g class="m-f">'+f+'</g></svg><span>'+(i===0?'Today':lab)+'</span></button>';
 }
 function renderSide(n){
+  if(upright()&&!LOGOPEN) return;   // not on screen
   var D=TLD; if(!D) return; var a=D.d0, b=D.d1, evs=dayEntries(a,b,n), items=[], keys={}, h='';
   var first=n; M.feeds.forEach(function(f){first=Math.min(first,f.start)}); M.sleeps.forEach(function(s){first=Math.min(first,s.start)});
   var maxBack=Math.min(30,Math.round((startOfDay(n)-startOfDay(first))/DAY)), strip='';
@@ -2469,14 +2264,14 @@ function renderSide(n){
   evs.forEach(function(o){ keys[o.key]=1; log+=rowHtml(o,'log',items.length); items.push(o.ref); });
   if(!evs.length) log+='<div class="empty">Nothing logged this day.</div>';
   LISTS.log=items;
-  var sc=$('strip')&&$('strip').scrollLeft; setHTML('stats',stats); if(setHTML('strip',strip)){ var el=$('strip'); if(sc) el.scrollLeft=sc; if(DAYS_OPENED===0&&el) el.scrollLeft=0; }
+  var sc=$('strip')&&$('strip').scrollLeft; setHTML('stats',stats); if(setHTML('strip',strip)&&sc) $('strip').scrollLeft=sc;
   setHTML('log',log); SEEN=keys;
 }
 /* ---------- top ---------- */
 function renderTop(n){
   var S=M.S, d=new Date(n), aw=Math.floor((n-parseLocal(S.birth+'T00:00:00'))/(7*DAY));
-  $('hdDay').textContent=d.toLocaleDateString('en-GB',{weekday:'long'});
-  $('hdK').textContent=d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})+(aw>=0?' · '+aw+' weeks ·':' ·');
+  $('hdDay').textContent=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
+  $('hdK').textContent=aw>=0?aw+' weeks':'';
 }
 
 /* ---------- notices: a forgotten press, where the nap was ---------- */
@@ -2493,15 +2288,12 @@ function renderNotices(n){
 
 /* ---------- the buttons ---------- */
 function renderDock(n){
-  var lf=M.feeds[M.feeds.length-1], side=nextSideOf(lf), asleep=M.state==='Asleep', mp=missedPress(n);
-  var sub=mp?'check the note':asleep?'since '+hm(M.since):(M.nextSleep&&M.kindNow!=='Night'&&M.kindNow!=='Evening'?(M.isBedtime?'bed ~':'nap ~')+hm(M.nextSleep):'when he sleeps');
-  function F(sd){ var on=side===sd; return '<button class="ab feed'+(on?' on':'')+'" onclick="act(\''+sd+'\',this)" aria-label="Feed, '+sd.toLowerCase()+' side'+(on?' (next side)':'')+'"><b>'+sd+'</b><small>'+(on?'next side':'feed')+'</small></button>'; }
-  setHTML('dock',F('Left')+F('Right')+
-    '<button class="ab sleep" onclick="act(\'sleep\',this)">'+(asleep?IC.sun:IC.moon)+'<span class="dtx"><b>'+(asleep?'Woke up':'Fell asleep')+'</b><small>'+sub+'</small></span></button>'+
-    '<button class="ab more" onclick="openMore()" aria-label="More: earlier entries, undo, vitamin D, summary">'+IC.more+'</button>');
+  var side=nextSideOf(M.feeds[M.feeds.length-1]), asleep=M.state==='Asleep';
+  function F(sd){ var on=side===sd; return '<button class="ab feed'+(on?' on':'')+'" onclick="act(\''+sd+'\',this)" aria-label="Feed, '+sd.toLowerCase()+' side'+(on?' (next side)':'')+'"><b>'+sd+'</b>'+(on?'<small>next</small>':'')+'</button>'; }
+  setHTML('dock',F('Left')+F('Right')+'<button class="ab sleep" onclick="act(\'sleep\',this)">'+(asleep?IC.sun:IC.moon)+'<b>'+(asleep?'Woke up':'Fell asleep')+'</b></button>');
 }
 // a tap: save it, and a check mark rises from the button
-function act(k,el){ var q=QUEUE.length; if(k==='sleep') toggleSleep(); else log(k); if(QUEUE.length>q&&el) pop(el); }
+function act(k,el){ var q=QUEUE.length; PICK=null; if(SELDAY&&!LOGOPEN) SELDAY=0; if(k==='sleep') toggleSleep(); else log(k); if(QUEUE.length>q&&el) pop(el); }
 function pop(el){ try{ var r=el.getBoundingClientRect(), p=document.createElement('div'); p.className='pop'; p.innerHTML=IC.check;
   p.style.left=(r.left+r.width/2)+'px'; p.style.top=(r.top+r.height/2)+'px'; document.body.appendChild(p); setTimeout(function(){ p.remove(); },1000); }catch(e){} }
 
@@ -2512,11 +2304,11 @@ function openMore(){
   openSheet('<h3>More</h3>'+
     '<div class="menu">'+mi(IC.plus,'Add an earlier feed','Forgot to press Left or Right',"openEarlier('feed')")+
       mi(IC.moon,'Add an earlier sleep','Fell asleep, woke up, or a whole nap',"openEarlier('sleep')")+
-      (le?mi(IC.undo,'Undo the last entry',label(le)+' at '+hm(le.t)+(le.row?'':' · not saved yet'),'undoFromMenu()','danger','mUndo'):'')+'</div>'+
-    '<div class="menu">'+(M.S.vitOn!==false?mi(IC.drop,'Vitamin D',td.length?'Given at '+hm(td[0].t)+' · tap to change':'Not given yet · tap when given','closeSheet();vitTap()'):'')+
+      (le?mi(IC.undo,'Undo the last entry',label(le)+' at '+hm(le.t)+(le.row?'':', not saved yet'),'undoFromMenu()','danger','mUndo'):'')+'</div>'+
+    '<div class="menu">'+(M.S.vitOn!==false?mi(IC.drop,'Vitamin D',td.length?'Given at '+hm(td[0].t)+', tap to change':'Not given yet, tap when given','closeSheet();vitTap()'):'')+
       mi(IC.ins,'Patterns','How his days and nights are changing','openInsights()')+
       mi(IC.doc,'Summary for the health nurse','Share as text or save as PDF','openSummary(7)')+
-      mi(IC.moon,'Night mode',NIGHT_ON?'On · red and dim, the screen stays on':'Off · comes on by itself 21–06','closeSheet();toggleNight()')+
+      mi(IC.moon,'Night mode',NIGHT_ON?'On: red and dim, the screen stays on':'Off, comes on by itself 21–06','closeSheet();toggleNight()')+
       mi(IC.gear,'Settings','','openSettings()')+'</div>');
 }
 function undoFromMenu(){
@@ -2540,7 +2332,7 @@ function useOldDesign(){ try{ localStorage.removeItem('babylog_design'); }catch(
 var _toggleNight=toggleNight; toggleNight=function(){ _toggleNight(); render(); };
 
 /* ---------- start ---------- */
-$('moonBtn').innerHTML=IC.moon; $('gearBtn').innerHTML=IC.gear; $('insBtn').innerHTML=IC.ins;
+$('moreBtn').innerHTML=IC.more; $('insBtn').innerHTML=IC.ins; $('logBtn').innerHTML=IC.hist+'Log';
 document.addEventListener('touchstart',function(){},{passive:true});
 if(window.ResizeObserver) new ResizeObserver(fitBottom).observe($('bottom'));
 fitBottom();
@@ -2548,7 +2340,11 @@ refresh();
 applyNight();
 setInterval(render,15000);
 setInterval(refresh,60000);
-document.addEventListener('visibilitychange',function(){ if(!document.hidden){ try{ if(M) render(); }catch(e){} refresh(); } });
+var HIDAT=0;
+document.addEventListener('visibilitychange',function(){ if(document.hidden){ HIDAT=Date.now(); return; }
+  if(Date.now()-HIDAT>5*60000){ PICK=null; if(!LOGOPEN) SELDAY=0; }   // opened again later: back to today
+  try{ if(M) render(); }catch(e){} refresh(); });
+matchMedia('(orientation: portrait)').addEventListener('change',function(){ if(LOGOPEN) closeSheet(); fitBottom(); if(M) render(); });
 window.addEventListener('online',function(){ refresh(); });
 </script>
 <script>
@@ -2570,6 +2366,9 @@ window.addEventListener('online',function(){ refresh(); });
     var upd=false;
     navigator.serviceWorker.addEventListener('message',function(e){ if(!e.data||e.data.type!=='babylog-update'||upd||!/\/new\//.test(e.data.path||''))return; upd=true;
       toast('<span class="tt">New version of the app</span><button onclick="location.reload()">Update</button>',8000,true); });
+    // and look once ourselves a little later: the notice above can get lost while the offline copy is being replaced
+    setTimeout(function(){ var mine=document.querySelector('meta[name="babylog-build"]').content, path=location.pathname; if(upd||!navigator.serviceWorker.controller) return;
+      fetch(path).then(function(r){ return r.text(); }).then(function(t){ var m=t.match(/name="babylog-build" content="([^"]+)"/); if(!upd&&m&&m[1]>mine){ upd=true; toast('<span class="tt">New version of the app</span><button onclick="location.reload()">Update</button>',8000,true); } }).catch(function(){}); },6000);
     document.addEventListener('visibilitychange',function(){ if(document.hidden&&upd&&!flushing) location.reload(); }); }
   // keep the last few errors so they can be looked at (Settings → bottom)
   window.addEventListener('error',function(e){ try{ var l=JSON.parse(localStorage.getItem('babylog_err')||'[]'); l.push(new Date().toISOString().slice(0,16)+' new: '+(e.message||'')+' @'+(e.lineno||'')); localStorage.setItem('babylog_err',JSON.stringify(l.slice(-5))); }catch(x){} });
