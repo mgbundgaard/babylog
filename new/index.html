@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="babylog-build" content="2026-12-22e">
+<meta name="babylog-build" content="2026-12-22f">
 <meta name="babylog-design" content="new">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -70,7 +70,7 @@ function useSetup(){
    ====================================================================== */
 :root{
   --bg:#F5F5FA; --card:#FFFFFF; --card2:#F3F3F9; --ink:#14152B; --ink2:#45476A; --muted:#696B8D; --line:rgba(24,26,72,.11); --track:#E6E7F2;
-  --feed:#F2A01D; --feed-ink:#A86200; --on-feed:#2A1A00; --feed-t:rgba(242,160,29,.18); --food:#4E9A3B; --on-food:#fff;
+  --feed:#F2A01D; --feed-ink:#A86200; --on-feed:#2A1A00; --feed-t:rgba(242,160,29,.18); --food:#4E9A3B; --food-t:rgba(78,154,59,.16); --on-food:#fff;
   --sleep:#4541C4; --nap:#7C79EA; --on-sleep:#FFFFFF; --sleep-t:rgba(69,65,196,.12); --plan:rgba(69,65,196,.17);
   --ok:#17864A; --ok-t:rgba(23,134,74,.12); --warn:#B25E00; --warn-t:rgba(200,110,0,.13); --bad:#C92A36; --bad-t:rgba(201,42,54,.11);
   --glow:rgba(242,170,60,.16); --shadow:0 1px 2px rgba(20,21,60,.05),0 8px 24px rgba(20,21,60,.06);
@@ -83,7 +83,7 @@ html.sky-nap,html.sky-night{ --glow:rgba(92,88,230,.17) }
 @media (prefers-color-scheme: dark){
   :root{
     --bg:#090A13; --card:#141629; --card2:#1C1F36; --ink:#F3F3FF; --ink2:#BDBFDD; --muted:#8C8EB2; --line:rgba(205,208,255,.12); --track:#22253E;
-    --feed:#FFB648; --feed-ink:#FFC56E; --feed-t:rgba(255,182,72,.17); --food:#8FD06F; --on-food:#0E2206; --sleep:#8F8BFF; --nap:#6F6BE6; --on-sleep:#0C0B2A; --sleep-t:rgba(143,139,255,.17); --plan:rgba(143,139,255,.24);
+    --feed:#FFB648; --feed-ink:#FFC56E; --feed-t:rgba(255,182,72,.17); --food:#8FD06F; --food-t:rgba(143,208,111,.16); --on-food:#0E2206; --sleep:#8F8BFF; --nap:#6F6BE6; --on-sleep:#0C0B2A; --sleep-t:rgba(143,139,255,.17); --plan:rgba(143,139,255,.24);
     --ok:#45CE82; --ok-t:rgba(69,206,130,.15); --warn:#FFB454; --warn-t:rgba(255,180,84,.15); --bad:#FF6B72; --bad-t:rgba(255,107,114,.15);
     --glow:rgba(255,170,70,.10); --shadow:none; --day1:#E3A94B; --day2:#51689B; --dusk:#B4604F; --night1:#2B2885; color-scheme:dark }
   html.sky-nap,html.sky-night{ --glow:rgba(112,107,255,.17) }
@@ -91,7 +91,7 @@ html.sky-nap,html.sky-night{ --glow:rgba(92,88,230,.17) }
 /* the red night light (21–06, or from the menu): dim, no blue at all */
 html.night{
   --bg:#000; --card:#110605; --card2:#1A0A08; --ink:#E58A76; --ink2:#C26E5D; --muted:#94503F; --line:rgba(229,138,118,.15); --track:#22100D;
-  --feed:#E07B55; --feed-ink:#E07B55; --on-feed:#170603; --feed-t:rgba(224,123,85,.15); --food:#A8623A; --on-food:#170603; --sleep:#B4553F; --nap:#8A4334; --on-sleep:#150504; --sleep-t:rgba(180,85,63,.18); --plan:rgba(180,85,63,.24);
+  --feed:#E07B55; --feed-ink:#E07B55; --on-feed:#170603; --feed-t:rgba(224,123,85,.15); --food:#A8623A; --food-t:rgba(168,98,58,.15); --on-food:#170603; --sleep:#B4553F; --nap:#8A4334; --on-sleep:#150504; --sleep-t:rgba(180,85,63,.18); --plan:rgba(180,85,63,.24);
   --ok:#B57449; --ok-t:rgba(181,116,73,.15); --warn:#E0914E; --warn-t:rgba(224,145,78,.14); --bad:#F0604B; --bad-t:rgba(240,96,75,.16);
   --glow:rgba(120,30,15,.13); --shadow:none; --day1:#5E2A1C; --day2:#3A1812; --dusk:#6E2F20; --night1:#2A0E0A; color-scheme:dark }
 
@@ -176,15 +176,17 @@ svg{display:block}
 .feed1 span{display:block;font-size:16px;font-weight:600;color:var(--ink2);line-height:1.2}
 .feed1 b{display:block;font:700 clamp(46px,18.5cqw,74px)/1.04 var(--num);letter-spacing:-.04em;white-space:nowrap;font-variant-numeric:tabular-nums}
 .feed1 b small{font-size:.42em;font-weight:600;color:var(--muted);letter-spacing:0;margin:0 .16em 0 .04em} .feed1 b small:last-child{margin-right:0}
-.feed1 em{display:block;font-style:normal;font-size:14.5px;font-weight:500;color:var(--muted);line-height:1.35;margin-top:2px;white-space:nowrap}
+.feed1 em{display:flex;align-items:center;justify-content:center;gap:7px;font-style:normal;font-size:15.5px;font-weight:550;color:var(--ink2);line-height:22px;margin-top:5px;white-space:nowrap}
+.feed1 i{display:grid;place-items:center;width:21px;height:21px;border-radius:50%;background:var(--feed);color:var(--on-feed);font:700 11.5px var(--num)} .feed1 i.fo{background:var(--food);color:var(--on-food);margin-left:11px} .feed1 i svg{width:14px;height:14px;stroke-width:2.6}
 .feed1.warn b{color:var(--warn)} .feed1.bad b{color:var(--bad)}
 
 /* ---------- chips above the buttons ---------- */
-.chiprow{display:flex;align-items:center;gap:9px;min-height:44px;margin-top:14px}
-.chip{display:flex;align-items:center;gap:8px;border:0;background:var(--card);box-shadow:var(--shadow);border-radius:14px;padding:12px 15px 12px 13px;font-size:15px;font-weight:600;line-height:20px;color:var(--ink);white-space:nowrap}
-.chip svg{width:19px;height:19px;flex:none} .chip:active{transform:scale(.96)}
-.chip.food svg{color:var(--food)} .chip.vit svg{color:var(--ok)} .chip.vit.late svg{color:var(--warn)} .chip.vit.late{outline:1.5px solid var(--warn);outline-offset:-1.5px}
-.logbtn{margin-left:auto} .logbtn svg{color:var(--ink2)}
+/* the small row stands on the same three columns as the big buttons under it, and is drawn the same way: flat, tinted, rounded */
+.chiprow{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:10px;margin-top:14px} .chiprow #vit{display:grid;min-width:0} .chiprow #vit:empty{display:none} .chiprow:has(#vit:empty) .food{grid-column:span 2}
+.chip{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:50px;border:0;border-radius:18px;padding:0 6px;background:var(--track);font:650 16px/1.2 var(--num);letter-spacing:-.01em;color:var(--ink);white-space:nowrap;transition:transform .16s cubic-bezier(.3,1.5,.5,1),background .3s;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.chip svg{width:20px;height:20px;flex:none;color:var(--ink2)} .chip:active{transform:scale(.95)}
+.chip.food{background:var(--food-t)} .chip.food svg{color:var(--food)}
+.chip.vit svg{color:var(--ok)} .chip.vit.late{background:var(--warn-t)} .chip.vit.late svg{color:var(--warn)} .chip.vit.done{background:none;color:var(--muted);font-weight:550}
 
 /* ---------- the three buttons ---------- */
 .actions{position:fixed;left:0;right:0;bottom:0;z-index:20}
@@ -229,10 +231,10 @@ html.night .ab.feed.on{background:#4A1D12;color:var(--ink)} html.night .ab.sleep
   .dialsec{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin-top:2px}
   .dialbox{flex:1 1 auto;min-height:110px;container-type:size;display:flex;align-items:center;justify-content:center}
   .dialbox .dial{width:min(100cqw + 14px,100cqh,440px);margin:0 -7px;flex:none}
-  .chip.vit.done,.back{display:none}
+  .back{display:none} .chiprow{margin-bottom:-8px}   /* same distance to the buttons as between them */
 }
-@media (orientation:portrait) and (max-height:700px){ .feed1{margin-top:0} .feed1 b{font-size:clamp(42px,15.5cqw,60px)} .chiprow{margin-top:6px} .ab{min-height:66px;border-radius:20px} .ab.sleep svg{width:20px;height:20px;margin-bottom:1px} .acts-in{padding-top:6px} }
-@media (max-width:350px){ .app,.acts-in{padding-left:12px;padding-right:12px} .chiprow{gap:7px} .chip{font-size:14px;padding:11px;gap:6px} .acts-in{gap:7px} .ab b{font-size:17px} .who #hdK{display:none} }
+@media (orientation:portrait) and (max-height:700px){ .feed1{margin-top:0} .feed1 b{font-size:clamp(42px,15.5cqw,60px)} .chiprow{margin-top:7px} .chip{min-height:44px;border-radius:16px} .ab{min-height:66px;border-radius:20px} .ab.sleep svg{width:20px;height:20px;margin-bottom:1px} .acts-in{padding-top:6px} }
+@media (max-width:350px){ .app,.acts-in{padding-left:12px;padding-right:12px} .chiprow{gap:7px} .chip{font-size:14.5px;gap:5px} .chip svg{width:18px;height:18px} .acts-in{gap:7px} .ab b{font-size:17px} .who #hdK{display:none} }
 
 /* ---------- sideways: buttons, the dial at full height, and the whole day beside it ---------- */
 @media (orientation:landscape){
@@ -241,10 +243,10 @@ html.night .ab.feed.on{background:#4A1D12;color:var(--ink)} html.night .ab.sleep
   .top,#missAsk,#placeAsk,.chiprow,.side{grid-column:2;min-width:0}
   .top{grid-row:1} .who b{font-size:18px} .tb{gap:6px;margin-right:0} #missAsk{grid-row:2} #placeAsk{grid-row:3} .chiprow{grid-row:4;min-height:0;margin-top:0} .side{grid-row:5}
   #placeAsk .n-s{display:none} .notice{padding:12px 14px;margin-top:8px}
-  .chiprow{padding-top:8px} .chip.vit.done,.dialsec .feed1,.logbtn{display:none}
+  .chiprow{grid-template-columns:1fr 1.2fr;margin:8px 0 12px} .chiprow .chip{min-height:42px;border-radius:15px;font-size:15px} .chiprow:has(#vit:empty) .food{grid-column:span 2} .dialsec .feed1,.chiprow .logbtn{display:none}
   .dialsec{grid-column:1;grid-row:1/-1;position:sticky;top:14px;align-self:start} .dial{width:100%}
   .side{display:block;container-type:inline-size;padding-top:12px} .strip{margin:0;padding:4px 0 10px}
-  #now3b .feed1{text-align:left;margin:0 0 12px} #now3b .feed1 b{font-size:clamp(40px,17cqw,58px)}
+  #now3b .feed1{text-align:left;margin:0 0 12px} #now3b .feed1 em{justify-content:flex-start} #now3b .feed1 b{font-size:clamp(40px,17cqw,58px)}
   .side .stats{display:flex;gap:26px} .side .stats.four{gap:18px} .side .stats div{flex:none} .side .stats b{font-size:22px} .c-h b{white-space:nowrap}
   .actions{top:0;right:auto;width:calc(env(safe-area-inset-left) + 104px)}
   .acts-in{height:100%;display:flex;flex-direction:column;padding:12px 0 calc(var(--sab) + 10px) calc(env(safe-area-inset-left) + 6px);gap:8px}
@@ -2164,10 +2166,10 @@ function rangeTxt(p){ return p&&p.lo&&p.hi&&p.hi-p.lo>=6*MIN?span2(p.lo,p.hi):''
 // feeding: how long since the last breastfeed, big. Which side and when, and the last food, follow in one small line.
 // The colour uses the family's own limits (the same ones Homey uses), counted from whatever came last, feed or food
 function sinceFeed(n){ var lf=M.feeds[M.feeds.length-1], fo=M.foods[M.foods.length-1]; if(fo&&n-fo.t>12*HOUR) fo=null;
-  var ft=fo?'food '+dur(n-fo.t,true)+' ago':'';
-  if(!lf) return '<div class="feed1"><span>Since last feed</span><b>–</b><em>'+(ft?'F'+ft.slice(1):'Tap Left or Right at the first feed')+'</em></div>';
+  var ft=fo?'<i class="fo" role="img" aria-label="food">'+IC.bowl+'</i>'+dur(n-fo.t,true)+' ago':'';
+  if(!lf) return '<div class="feed1"><span>Since last feed</span><b>–</b><em>'+(ft||'Tap Left or Right at the first feed')+'</em></div>';
   var h=(n-Math.max(lf.end,fo?fo.t:0))/HOUR, late=h>=M.S.feedRed?'bad':h>=M.S.feedAmber?'warn':'';
-  return '<div class="feed1'+(late?' '+late:'')+'"><span>Since last feed</span><b>'+bigDur(n-lf.end)+'</b><em>'+(lf.side||'Fed')+' at '+hm(lf.start)+(ft?', '+ft:'')+'</em></div>'; }
+  return '<div class="feed1'+(late?' '+late:'')+'"><span>Since last feed</span><b>'+bigDur(n-lf.end)+'</b><em>'+'<i role="img" aria-label="'+(lf.side||'fed')+'">'+(lf.side?lf.side.charAt(0):'–')+'</i>'+hm(lf.start)+ft+'</em></div>'; }
 
 // while it is night the evening before belongs on the ring too: from when he was put down (nothing is expected there yet)
 function nightFrom(n,d0){ var night=M.state==='Asleep'?M.curKind(n)==='Night':M.kindNow==='Night'; if(!night||n-d0>11*HOUR) return d0;
