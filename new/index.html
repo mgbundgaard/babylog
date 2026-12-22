@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="babylog-build" content="2026-12-22c">
+<meta name="babylog-build" content="2026-12-22d">
 <meta name="babylog-design" content="new">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -169,29 +169,16 @@ svg{display:block}
 .first-off{align-self:center;margin:auto;text-align:center;padding:0 24px;color:var(--ink2);font-size:16px}
 .first-off b{display:block;font:700 20px var(--num);color:var(--ink);margin-bottom:6px}
 
-/* ---------- the feed line: from the last feed (left) to the next one (right), with now in between ---------- */
+/* ---------- feeding: the time since the last feed is what matters, the rest is one quiet line ---------- */
 #today{container-type:inline-size}
 @container (max-width:290px){ .c-st{font-size:12px} .c-sn{display:none} }   /* a small dial keeps only the words that matter */
 @container (max-width:200px){ .c-nx,.c-sub{display:none} .c-big,.c-big.long{font-size:15cqw} }
-.feedl{--fc:var(--feed);text-align:left;margin-top:12px}
-.feedl.warn{--fc:var(--warn)} .feedl.bad{--fc:var(--bad)}
-.fl-n{display:flex;justify-content:space-between;gap:12px}
-.fl-n div{min-width:0} .fl-n div+div{text-align:right}
-.fl-n span{display:block;font-size:15px;font-weight:500;color:var(--muted)}
-.fl-n b{display:block;font:700 clamp(29px,10.6cqw,43px)/1.08 var(--num);letter-spacing:-.035em;white-space:nowrap;font-variant-numeric:tabular-nums}
-.fl-n b small{font-size:.5em;font-weight:600;color:var(--muted);letter-spacing:0;margin:0 .14em 0 .04em} .fl-n b .ago{margin:0 0 0 .22em}
-.feedl.warn .fl-n div+div b{color:var(--warn)} .feedl.bad .fl-n div+div b{color:var(--bad)}
-.fl-t{display:flex;align-items:center;gap:6px;margin:9px 0 6px}
-.fl-m{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:700 16px var(--num);background:var(--feed);color:var(--on-feed)}
-.fl-m.nx{background:none;color:var(--feed-ink);border:2.5px dashed var(--fc)}
-.feedl.due .fl-m.nx{border-style:solid;background:var(--fc);color:var(--bg);animation:nudge 1.7s ease-in-out infinite} @keyframes nudge{50%{transform:scale(1.14)}}
-.fl-b{position:relative;flex:1;height:8px;border-radius:4px;background:var(--track)}
-.fl-b i{position:absolute;left:0;top:0;bottom:0;min-width:8px;border-radius:4px;background:var(--fc);transition:width .7s cubic-bezier(.2,.8,.2,1)}
-.fl-b i::after{content:"";position:absolute;right:-2px;top:-6px;width:4px;height:20px;border-radius:2px;background:var(--ink);box-shadow:0 0 0 3px var(--bg)}   /* now: the same hand as on the dial */
-.feedl.due .fl-b i::after{display:none}
-.fl-s{display:flex;justify-content:space-between;gap:12px;font-size:15.5px;font-weight:500;color:var(--ink2);white-space:nowrap}
-.fl-s em{font-style:normal;color:var(--muted)}
-.feedl.warn .fl-s span:last-child,.feedl.bad .fl-s span:last-child{color:var(--fc);font-weight:650}
+.feed1{text-align:center;margin-top:8px}
+.feed1 span{display:block;font-size:16px;font-weight:600;color:var(--ink2);line-height:1.2}
+.feed1 b{display:block;font:700 clamp(46px,18.5cqw,74px)/1.04 var(--num);letter-spacing:-.04em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.feed1 b small{font-size:.42em;font-weight:600;color:var(--muted);letter-spacing:0;margin:0 .16em 0 .04em} .feed1 b small:last-child{margin-right:0}
+.feed1 em{display:block;font-style:normal;font-size:14.5px;font-weight:500;color:var(--muted);line-height:1.35;margin-top:2px;white-space:nowrap}
+.feed1.warn b{color:var(--warn)} .feed1.bad b{color:var(--bad)}
 
 /* ---------- chips above the buttons ---------- */
 .chiprow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;margin-top:14px}
@@ -250,7 +237,7 @@ html.night .ab.feed.on{background:#4A1D12;color:var(--ink)} html.night .ab.sleep
   .dialbox .dial{width:min(100cqw + 14px,100cqh,440px);margin:0 -7px;flex:none}
   .vitr.done,.back{display:none}
 }
-@media (orientation:portrait) and (max-height:700px){ .feedl{margin-top:2px} .fl-t{margin:4px 0 3px} .chiprow{margin-top:6px} .ab{min-height:66px;border-radius:20px} .ab.sleep svg{width:20px;height:20px;margin-bottom:1px} .acts-in{padding-top:6px} }
+@media (orientation:portrait) and (max-height:700px){ .feed1{margin-top:0} .feed1 b{font-size:clamp(42px,15.5cqw,60px)} .chiprow{margin-top:6px} .ab{min-height:66px;border-radius:20px} .ab.sleep svg{width:20px;height:20px;margin-bottom:1px} .acts-in{padding-top:6px} }
 @media (max-width:350px){ .app,.acts-in{padding-left:12px;padding-right:12px} .vitr{font-size:14px;padding-left:9px;gap:6px} .vitr .give{padding:8px 10px} .logbtn{font-size:14px;padding:11px;gap:6px} .acts-in{gap:7px} .ab b{font-size:17px} .who #hdK{display:none} }
 
 /* ---------- sideways: buttons, the dial at full height, and the whole day beside it ---------- */
@@ -260,17 +247,17 @@ html.night .ab.feed.on{background:#4A1D12;color:var(--ink)} html.night .ab.sleep
   .top,#missAsk,#placeAsk,.chiprow,.side{grid-column:2;min-width:0}
   .top{grid-row:1} .who b{font-size:18px} .tb{gap:6px;margin-right:0} #missAsk{grid-row:2} #placeAsk{grid-row:3} .chiprow{grid-row:4;min-height:0;margin-top:0} .side{grid-row:5}
   #placeAsk .n-s{display:none} .notice{padding:12px 14px;margin-top:8px}
-  .chiprow #vit:not(:empty){margin-top:10px} .vitr.done,.dialsec .feedl,.logbtn{display:none}
+  .chiprow #vit:not(:empty){margin-top:10px} .vitr.done,.dialsec .feed1,.logbtn{display:none}
   .dialsec{grid-column:1;grid-row:1/-1;position:sticky;top:14px;align-self:start} .dial{width:100%}
   .side{display:block;container-type:inline-size;padding-top:12px} .strip{margin:0;padding:4px 0 10px}
-  #now3b .feedl{margin:0 0 14px} #now3b .fl-n b{font-size:clamp(28px,10.6cqw,36px)} #now3b .fl-m{width:28px;height:28px;font-size:14px}
+  #now3b .feed1{text-align:left;margin:0 0 12px} #now3b .feed1 b{font-size:clamp(40px,17cqw,58px)}
   .side .stats{display:flex;gap:26px} .side .stats div{flex:none} .side .stats b{font-size:22px} .c-h b{white-space:nowrap}
   .actions{top:0;right:auto;width:calc(env(safe-area-inset-left) + 104px)}
   .acts-in{height:100%;display:flex;flex-direction:column;padding:12px 0 calc(var(--sab) + 10px) calc(env(safe-area-inset-left) + 6px);gap:8px}
   .ab{flex:1;min-height:0} .ab.sleep{flex:1.25} .ab b{font-size:16.5px}
 }
 @container (max-width:285px){ .side .stats{gap:16px} .c-h span{display:none} }
-@media (orientation:portrait) and (max-height:600px){ .notice{padding:10px 12px;margin-top:6px} .notice .n-s,.app:has(.notice:not([hidden])) .fl-s{display:none} .n-b{margin-top:8px} }
+@media (orientation:portrait) and (max-height:600px){ .notice{padding:10px 12px;margin-top:6px} .notice .n-s,.app:has(.notice:not([hidden])) .feed1 em{display:none} .n-b{margin-top:8px} }
 @media (prefers-reduced-motion: reduce){ *,*::before,*::after{animation:none!important;transition:none!important} }
 
 /* ---------- setup ---------- */
@@ -2162,13 +2149,11 @@ function nextSleepPart(n){ var st=M.state, plan=planNaps(n), mp=missedPress(n), 
   return null; }
 function rangeTxt(p){ return p&&p.lo&&p.hi&&p.hi-p.lo>=6*MIN?span2(p.lo,p.hi):''; }
 
-// everything about feeding on one line: how long since the last one, how far to the next, and which side
-function feedLine(n,p){ var lf=p.lf; if(!lf) return '<div class="feedl"><div class="fl-n"><div><span>Last feed</span><b>–</b></div></div><div class="fl-s"><span>Tap Left or Right at the first feed</span></div></div>';
-  var tone=p.tone==='warn'||p.tone==='bad'?p.tone:'', L=function(sd){ return sd==='Both'?'B':sd?sd.charAt(0):'–'; }, nx=nextSideOf(lf), q=p.nf?Math.max(0,Math.min(1,(n-lf.start)/Math.max(MIN,p.nf.t-lf.start))):0;
-  var note=p.nf&&p.nf.beforeBed?'before bed, ':p.nf&&p.nf.afterNap?'after the nap, ':'';
-  return '<div class="feedl'+(tone?' due '+tone:'')+'"><div class="fl-n"><div><span>Last feed</span><b>'+bigDur(n-lf.end)+'<small class="ago">ago</small></b></div><div><span>Next feed</span><b>'+p.t+'</b></div></div>'+
-    '<div class="fl-t"><span class="fl-m">'+L(lf.side)+'</span><div class="fl-b"><i style="width:'+(q*100).toFixed(1)+'%"></i></div><span class="fl-m nx">'+(nx?L(nx):'')+'</span></div>'+
-    '<div class="fl-s"><span>'+hm(lf.start)+'</span><span>'+(note?'<em>'+note+'</em>':'')+p.rel+'</span></div></div>'; }
+// feeding: how long since the last one, big, coloured by the family's own limits (the same ones Homey uses). Which side, when, and the next one follow in one small line
+function sinceFeed(n,p){ var lf=p.lf; if(!lf) return '<div class="feed1"><span>Since last feed</span><b>–</b><em>Tap Left or Right at the first feed</em></div>';
+  var h=(n-lf.end)/HOUR, late=h>=M.S.feedRed?'bad':h>=M.S.feedAmber?'warn':'', sd=lf.side||'Fed';
+  var nx=!p.nf?'':p.t==='Now'?', next one now':p.nf.t<n?', next was due '+hm(p.nf.t):', next around '+hm(p.nf.t);
+  return '<div class="feed1'+(late?' '+late:'')+'"><span>Since last feed</span><b>'+bigDur(n-lf.end)+'</b><em>'+sd+' at '+hm(lf.start)+nx+'</em></div>'; }
 
 // while it is night the evening before belongs on the ring too: from when he was put down (nothing is expected there yet)
 function nightFrom(n,d0){ var night=M.state==='Asleep'?M.curKind(n)==='Night':M.kindNow==='Night'; if(!night||n-d0>11*HOUR) return d0;
@@ -2204,8 +2189,8 @@ function renderDial(n){
   var html='<div class="dialbox"><div class="dial'+(PICK?' picked':'')+(DIAL_DONE?'':' first')+'" onclick="dialTap(event)" style="--up:'+up.toFixed(1)+';--bed:'+bd.toFixed(1)+'"><svg viewBox="0 0 440 440" aria-hidden="true"><circle class="d-disc" cx="220" cy="220" r="192"/></svg><div class="rim"></div>'+
     '<svg viewBox="0 0 440 440" role="img" aria-label="The day as a dial: sleep on the ring, feeds inside it"><circle class="d-track" cx="220" cy="220" r="'+(R0+R1)/2+'"/>'+ticks+labs+p+'<g class="d-day">'+s+f+'</g>'+x+'</svg>'+
     '<div class="d-mid'+(PICK&&PICK.fresh?' in':'')+'" id="dmid"><div class="c-st">'+st+'</div><div class="c-big'+(/\d|^–/.test(big)?(/^\d\d<.*>h/.test(big)?' long':''):' word')+'">'+big+'</div>'+nxt+'<div class="c-sub">'+sub+'</div>'+ed+'</div></div></div>'+
-    (live?'<div id="now3">'+feedLine(n,nfp)+'</div>':'<button class="back" onclick="selDay(0)">Back to today</button>');
-  setHTML('today',html); setHTML('now3b',live?feedLine(n,nfp):'');
+    (live?'<div id="now3">'+sinceFeed(n,nfp)+'</div>':'<button class="back" onclick="selDay(0)">Back to today</button>');
+  setHTML('today',html); setHTML('now3b',live?sinceFeed(n,nfp):'');
   if(PICK) PICK.fresh=false;
   DIAL_DONE=1;
 }
