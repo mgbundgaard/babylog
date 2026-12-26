@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="babylog-build" content="2026-12-22f">
+<meta name="babylog-build" content="2026-12-26a">
 <meta name="babylog-design" content="new">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -197,7 +197,18 @@ svg{display:block}
 .ab.feed{background:var(--feed-t)} .ab.feed.on{background:var(--feed);color:var(--on-feed)}
 .ab.feed:nth-child(1){order:1} .ab.feed:nth-child(2){order:3}
 .ab.sleep{order:2;background:var(--sleep);color:var(--on-sleep)} .ab.sleep svg{width:24px;height:24px;margin-bottom:3px}
-html.night .ab.feed.on{background:#4A1D12;color:var(--ink)} html.night .ab.sleep{background:#2C100B;color:var(--ink)}
+/* at night the side to feed on is the brightest thing on the screen; the other side is only an outline, and so is the mark of the last side */
+html.night .ab.feed{background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--muted)} html.night .ab.feed.on{background:var(--feed);color:var(--on-feed);box-shadow:none}
+html.night .ab.feed.on b{font-size:25px} html.night .ab.feed.on small{font-size:15px;font-weight:650;opacity:1} html.night .ab.sleep{background:#2C100B;color:var(--ink)}
+html.night .feed1 i:not(.fo){background:none;color:var(--ink2);box-shadow:inset 0 0 0 1.5px var(--muted)}
+/* hold a button: it sinks while it is held, then the times come up */
+.ab,.chip{-webkit-touch-callout:none} .ab.hold,.chip.hold{transform:scale(.93);transition:transform .45s ease-out}
+.qk{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:4px 0 14px}
+.qk button{border:0;border-radius:18px;min-height:66px;padding:6px 4px;background:var(--qt,var(--track));color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;touch-action:manipulation} .qk button:active{transform:scale(.95)}
+.qk b{font:700 20px/1.2 var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.01em} .qk small{font-size:13.5px;font-weight:500;color:var(--ink2)}
+.qk.feed{--qt:var(--feed-t)} .qk.food{--qt:var(--food-t)} .qk.sleep{--qt:var(--sleep-t)}
+.q-more{display:block;width:100%;border:0;border-radius:16px;min-height:48px;background:var(--track);color:var(--ink);font-weight:650;font-size:15.5px}
+.addrow{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:12px 0 9px} .addrow button{border:0;border-radius:15px;min-height:44px;font-weight:650;font-size:15px;color:var(--ink);white-space:nowrap;background:var(--feed-t)} .addrow button+button{background:var(--sleep-t)}
 .pop{position:fixed;z-index:70;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;display:grid;place-items:center;background:var(--ok);color:var(--bg);pointer-events:none;animation:pop .95s cubic-bezier(.2,.8,.2,1) forwards}
 .pop svg{width:28px;height:28px}
 @keyframes pop{0%{transform:scale(.3);opacity:0}25%{transform:scale(1.08);opacity:1}55%{transform:scale(1)}100%{transform:translateY(-64px) scale(.8);opacity:0}}
@@ -426,7 +437,7 @@ html.night .seg button.on{background:var(--sleep-t)}
   <div id="missAsk"></div>
   <div class="notice" id="placeAsk" hidden></div>
   <section class="dialsec" id="today"></section>
-  <div class="chiprow"><button class="chip food" id="foodBtn" onclick="act('Food',this)" aria-label="Food: porridge or purée"></button><div id="vit"></div><button class="chip logbtn" id="logBtn" onclick="openLog()" aria-label="Log and earlier days"></button></div>
+  <div class="chiprow"><button class="chip food" id="foodBtn" data-hold="Food" onclick="act('Food',this)" aria-label="Food: porridge or purée"></button><div id="vit"></div><button class="chip logbtn" id="logBtn" onclick="openLog()" aria-label="Log and earlier days"></button></div>
   <section class="side" id="side"><div id="now3b"></div><div class="strip" id="strip" aria-label="Days"></div><div id="stats"></div><div id="log"></div></section>
 </div>
 
@@ -1933,11 +1944,11 @@ function tday(id){ var t=readT(id), el=$(id+'_d'); if(!el)return; el.textContent
 function setT(id,t){ $(id).value=hhmm(t); tday(id); }
 function tstep(id,m){ var t=readT(id); if(t==null)return; setT(id,Math.min(now(),t+m*MIN)); ecUpdate(); }
 function ecUpdate(){ Array.prototype.forEach.call(document.querySelectorAll('#eChips button'),function(x){ x.classList.toggle('on',+x.getAttribute('data-t')===readT('ea')); }); }
-function openEarlier(which){
+function openEarlier(which,want){
   EWHICH=which; var n=now(), le=M&&M.lastEntry;
   var kinds=which==='feed'?['Left','Right','Food']:['Fell asleep','Woke up','Whole nap'];
   // default: the thing you most likely forgot – the opposite of what the app thinks now
-  var def=which==='feed'?(M&&M.feeds.length&&M.feeds[M.feeds.length-1].first==='Left'?'Right':'Left'):(M&&M.state==='Asleep'?'Woke up':'Fell asleep');
+  var def=want?want:which==='feed'?(M&&M.feeds.length&&M.feeds[M.feeds.length-1].first==='Left'?'Right':'Left'):(M&&M.state==='Asleep'?'Woke up':'Fell asleep');
   var ctx=which==='feed'?(M&&M.feeds.length?'Last feed logged at <b>'+hm(M.feeds[M.feeds.length-1].start)+'</b>.':''):
     (M&&M.state==='Asleep'?'Logged as <b>asleep</b> since '+hm(M.since)+'.':M&&M.state==='Awake'?'Logged as <b>awake</b> since '+hm(M.since)+'.':'');
   var h='<h3>'+(which==='feed'?'Add a feed you forgot':'Add a sleep you forgot')+'</h3><div class="sh-sub" id="eSub">'+ctx+'</div>'+
@@ -2242,7 +2253,7 @@ function pickEdit(){ if(PICK&&PICK.ref){ ITEMS=[PICK.ref]; PICK=null; openItem(0
 function renderVit(n){
   var S=M.S; if(S.vitOn===false||NIGHT_ON){ setHTML('vit',''); return; }
   var td=vitToday(n), late=!td.length&&minsOfDay(n)>=toMin(S.vitTime||'10:00');
-  setHTML('vit','<button class="chip vit'+(td.length?' done':late?' late':'')+'" onclick="'+(td.length?'vitTap()':"act('Vitamin D',this)")+'" aria-label="'+(td.length?'Vitamin D given at '+hm(td[0].t):'Vitamin D given: tap to log')+'">'+(td.length?IC.check:IC.drop)+'Vitamin D</button>');
+  setHTML('vit','<button class="chip vit'+(td.length?' done':late?' late':'')+'" onclick="'+(td.length?'vitTap()"':"act('Vitamin D',this)\" data-hold=\"Vitamin D\"")+' aria-label="'+(td.length?'Vitamin D given at '+hm(td[0].t):'Vitamin D given: tap to log')+'">'+(td.length?IC.check:IC.drop)+'Vitamin D</button>');
 }
 
 /* ---------- the day in detail: beside the dial when sideways, in a sheet ("Log") when upright ---------- */
@@ -2287,6 +2298,7 @@ function renderSide(n){
   var us=v3Usual(n);
   var stats='<div class="stats'+(D.fo.length?' four':'')+'"><div><b>'+D.fd.length+'</b><span>feeds</span>'+(us&&SELDAY===0?'<small>usually '+us.feeds+'</small>':'')+'</div>'+(D.fo.length?'<div><b>'+D.fo.length+'</b><span>food</span></div>':'')+'<div><b>'+(D.tot?dur(D.tot,true):'–')+'</b><span>asleep</span></div><div><b>'+D.nn+'</b><span>naps</span></div></div>';
   var log='<div class="c-h"><b>'+(SELDAY===0?'Today':SELDAY===1?'Yesterday':new Date(a).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}))+'</b><span>newest first</span></div>';
+  if(SELDAY===0) log+='<div class="addrow"><button onclick="openEarlier(\'feed\')">+ Earlier feed</button><button onclick="openEarlier(\'sleep\')">+ Earlier sleep</button></div>';
   evs.forEach(function(o){ keys[o.key]=1; log+=rowHtml(o,'log',items.length); items.push(o.ref); });
   if(!evs.length) log+='<div class="empty">Nothing logged this day.</div>';
   LISTS.log=items;
@@ -2315,11 +2327,50 @@ function renderNotices(n){
 /* ---------- the buttons ---------- */
 function renderDock(n){
   var side=nextSideOf(M.feeds[M.feeds.length-1]), asleep=M.state==='Asleep';
-  function F(sd){ var on=side===sd; return '<button class="ab feed'+(on?' on':'')+'" onclick="act(\''+sd+'\',this)" aria-label="Feed, '+sd.toLowerCase()+' side'+(on?' (next side)':'')+'"><b>'+sd+'</b>'+(on?'<small>next</small>':'')+'</button>'; }
-  setHTML('dock',F('Left')+F('Right')+'<button class="ab sleep" onclick="act(\'sleep\',this)">'+(asleep?IC.sun:IC.moon)+'<b>'+(asleep?'Woke up':'Fell asleep')+'</b></button>');
+  function F(sd){ var on=side===sd; return '<button class="ab feed'+(on?' on':'')+'" onclick="act(\''+sd+'\',this)" aria-label="Feed, '+sd.toLowerCase()+' side'+(on?' (next side)':'')+'" data-hold="'+sd+'"><b>'+sd+'</b>'+(on?'<small>next</small>':'')+'</button>'; }
+  setHTML('dock',F('Left')+F('Right')+'<button class="ab sleep" data-hold="sleep" onclick="act(\'sleep\',this)">'+(asleep?IC.sun:IC.moon)+'<b>'+(asleep?'Woke up':'Fell asleep')+'</b></button>');
 }
 // a tap: save it, and a check mark rises from the button
 function act(k,el){ var q=QUEUE.length; PICK=null; if(SELDAY&&!LOGOPEN) SELDAY=0; if(k==='sleep') toggleSleep(); else log(k); if(QUEUE.length>q&&el) pop(el); }
+/* hold a button instead of tapping it: pick an earlier time, one tap and it is saved */
+var QK=null, QUNDO=null;
+function openQuick(k){
+  if(!M) return; var n=now(), le=M.lastEntry, kind=k==='sleep'?(M.state==='Asleep'?'Awake':'Asleep'):k, sleep=k==='sleep', side=kind==='Left'||kind==='Right';
+  // the same button was pressed a moment ago: then that press was late, and it is moved instead of adding a second one
+  var fix=!sleep&&le&&le.row&&n-le.t<20*MIN&&(side?le.side===kind:kind==='Food'&&le.type==='Food')?le:null, base=fix?fix.t:n;
+  var name=side?kind:kind==='Asleep'?'Fell asleep':kind==='Awake'?'Woke up':kind;
+  var steps=kind==='Vitamin D'?[15,30,60,120,180,240,300,360,480]:[5,10,15,20,30,45,60,90,120], from=sleep&&M.state?M.since:0, h='';
+  steps.forEach(function(m){ var t=base-m*MIN; if(t<=from+MIN||(kind==='Vitamin D'&&t<startOfDay(n))) return;
+    h+='<button onclick="quickAdd('+t+')"><b>'+hm(t)+'</b><small>'+(m<60?m+' min':m===90?'1½ h':(m/60)+' h')+(fix?' earlier':' ago')+'</small></button>'; });
+  QK={kind:kind,name:name,fix:fix};
+  openSheet('<h3>'+name+', earlier</h3><div class="sh-sub">'+(fix?'You pressed '+name+' at '+hm(fix.t)+'. Tap when it really was, and that press is moved.':h?'Tap the time and it is saved.':'He has only just '+(M.state==='Asleep'?'fallen asleep':'woken up')+'. Pick the time yourself.')+'</div>'+
+    '<div class="qk '+(side?'feed':kind==='Food'?'food':sleep?'sleep':'')+'">'+h+'</div>'+
+    (kind==='Vitamin D'?'':'<button class="q-more" onclick="openEarlier(\''+(sleep?'sleep':'feed')+'\',\''+name+'\')">'+(sleep?'Another time, or a whole nap':'Another time')+'</button>'));
+}
+function quickAdd(t){
+  if(!QK||!$('sheet').classList.contains('on')) return; var q=QK; QK=null;
+  var iso=isoOf(t)+':00', key=classify(q.kind)+'|'+sideOf(q.kind), what=(q.kind==='Left'||q.kind==='Right'?'Feed, '+q.kind.toLowerCase():q.name)+' at '+hm(t);
+  if(q.fix){
+    closeSheet(); toast('Moving…'); send([{op:'edit',row:q.fix.row,iso:q.fix.iso,newIso:iso}],'Moved to '+hm(t)); return; }
+  addLater([{kind:q.kind,t:t}],what);
+  QUNDO=[{op:'delete',row:null,iso:toSrv(iso),_k:key}];
+  toast('<span class="tt">'+esc(what)+'</span><button class="u" onclick="quickUndo()">Undo</button>',6500,true);
+}
+function quickUndo(){ var ops=QUNDO; QUNDO=null; if(!ops) return;
+  if(!flushing) for(var i=QUEUE.length-1;i>=0;i--) if(toSrv(QUEUE[i][0])===ops[0].iso&&classify(QUEUE[i][1])+'|'+sideOf(QUEUE[i][1])===ops[0]._k){   // still only on this phone
+    QUEUE.splice(i,1); saveQ(); M=build(withQueue(DATA)); render(); syncLabel(); toast('Undone'); return; }
+  toast('Undoing…'); send(ops,'Undone'); }
+(function(){ var tm=null, el=null, x=0, y=0, held=false, quiet=0;
+  function drop(){ clearTimeout(tm); tm=null; if(el) el.classList.remove('hold'); el=null; }
+  document.addEventListener('pointerdown',function(e){ drop(); held=false; if(e.button||e.isPrimary===false) return;
+    el=e.target.closest&&e.target.closest('[data-hold]'); if(!el) return; x=e.clientX; y=e.clientY; el.classList.add('hold');
+    tm=setTimeout(function(){ var k=el&&el.getAttribute('data-hold'); drop(); if(!k) return; held=true; haptic(); openQuick(k); },480); },true);
+  document.addEventListener('pointermove',function(e){ if(el&&Math.hypot(e.clientX-x,e.clientY-y)>12) drop(); },true);
+  ['pointerup','pointercancel'].forEach(function(v){ document.addEventListener(v,function(){ drop(); if(held){ held=false; quiet=Date.now()+350; } },true); });
+  // letting go after a hold must not also count as a tap, on the button or on the sheet that just opened
+  document.addEventListener('click',function(e){ if(held||Date.now()<quiet){ quiet=0; e.preventDefault(); e.stopPropagation(); } },true);
+  document.addEventListener('contextmenu',function(e){ if(e.target.closest&&e.target.closest('[data-hold]')) e.preventDefault(); });
+})();
 function pop(el){ try{ var r=el.getBoundingClientRect(), p=document.createElement('div'); p.className='pop'; p.innerHTML=IC.check;
   p.style.left=(r.left+r.width/2)+'px'; p.style.top=(r.top+r.height/2)+'px'; document.body.appendChild(p); setTimeout(function(){ p.remove(); },1000); }catch(e){} }
 
@@ -2328,8 +2379,8 @@ function mi(ic,t,sub,fn,cls,id){ return '<button class="mi'+(cls?' '+cls:'')+'"'
 function openMore(){
   if(!M) return; var le=M.lastEntry, n=now(), td=vitToday(n);
   openSheet('<h3>More</h3>'+
-    '<div class="menu">'+mi(IC.plus,'Add an earlier feed','Left, right or food',"openEarlier('feed')")+
-      mi(IC.moon,'Add an earlier sleep','Fell asleep, woke up, or a whole nap',"openEarlier('sleep')")+
+    '<div class="menu">'+mi(IC.plus,'Add an earlier feed','Or hold Left, Right or Food',"openEarlier('feed')")+
+      mi(IC.moon,'Add an earlier sleep','Or hold the sleep button',"openEarlier('sleep')")+
       (le?mi(IC.undo,'Undo the last entry',label(le)+' at '+hm(le.t)+(le.row?'':', not saved yet'),'undoFromMenu()','danger','mUndo'):'')+'</div>'+
     '<div class="menu">'+(M.S.vitOn!==false?mi(IC.drop,'Vitamin D',td.length?'Given at '+hm(td[0].t)+', tap to change':'Not given yet, tap when given','closeSheet();vitTap()'):'')+
       mi(IC.ins,'Patterns','How his days and nights are changing','openInsights()')+
@@ -2365,6 +2416,7 @@ fitBottom();
 refresh();
 applyNight();
 setInterval(render,15000);
+setTimeout(function(){ try{ if(!M||localStorage.getItem('babylog_holdtip')||$('sheet').classList.contains('on')||$('toast').classList.contains('on')) return; localStorage.setItem('babylog_holdtip','1'); }catch(e){ return; } toast('New: hold a button to log it at an earlier time',7000); },2500);
 setInterval(refresh,60000);
 var HIDAT=0;
 document.addEventListener('visibilitychange',function(){ if(document.hidden){ HIDAT=Date.now(); return; }
