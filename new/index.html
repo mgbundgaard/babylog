@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="babylog-build" content="2026-12-26a">
+<meta name="babylog-build" content="2026-12-28a">
 <meta name="babylog-design" content="new">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -400,7 +400,7 @@ html.night .seg button.on{background:var(--sleep-t)}
 .ico{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:800;font-size:14px}
 .ico svg{width:17px;height:17px}
 .setrow input[type=date],.setrow input[type=time]{width:150px}
-.toast{bottom:calc(var(--bottom,120px) + 8px)}
+.toast{bottom:calc(var(--bottom,120px) + 72px)}   /* clear of the small buttons too: "Undo" must never lie on top of one */
 
 
 /* ---------- sheets in the same type as the rest ---------- */
@@ -750,12 +750,52 @@ async function postJSON(body) {
   return await req.loadJSON();
 }
 
+// Every press (Shortcut or quick screen) is first written to its own little file on the phone. It is removed when the Sheet has it.
+// Without a connection, or if iOS stops the script half way, the next run (the widget runs by itself) sends it with the right time.
+const PRESS = "babylog-press-";
+let SENT = {};   // what happened to each press in this run
+function savePress(want) {
+  const t = Date.now(), id = PRESS + t + "-" + Math.random().toString(36).slice(2, 7) + ".json";
+  fm.writeString(fm.joinPath(fm.documentsDirectory(), id), JSON.stringify({ want: want, t: t })); return id;
+}
+function waiting() { try { return fm.listContents(fm.documentsDirectory()).filter(f => f.indexOf(PRESS) === 0).sort(); } catch (e) { return []; } }
+function drop(id) { try { fm.remove(fm.joinPath(fm.documentsDirectory(), id)); } catch (e) {} }
+function use(d) { DATA = d; SRV_TZ = d.tz || null; skew = parseSrv(d.now) - Date.now(); M = build(d); }
+async function sendPresses(d) {
+  const ids = waiting(); if (!ids.length) return d;
+  const rows = d.rows.slice(), ops = [], mine = [];
+  for (const id of ids) {
+    let p; try { p = JSON.parse(fm.readString(fm.joinPath(fm.documentsDirectory(), id))); } catch (e) { continue; }
+    SRV_TZ = d.tz || null;
+    const can = p.want === "next" ? ["Left", "Right"] : p.want === "sleep" ? ["Asleep", "Awake"] : [p.want];
+    const kindOf = r => String(r[1]).trim().slice(6);
+    const there = rows.filter(r => Math.abs(parseSrv(r[0]) - p.t) <= 2500 && can.indexOf(kindOf(r)) >= 0)[0];
+    if (there) { SENT[id] = { kind: kindOf(there), t: p.t, ok: true }; drop(id); continue; }   // an earlier run got it through
+    // decide with the log as it was at the moment of the press
+    use(Object.assign({}, d, { rows: rows.filter(r => parseSrv(r[0]) <= p.t + 1000) }));
+    const lf = M.feeds[M.feeds.length - 1], le = M.lastEntry;
+    const k = p.want === "next" ? (lf && lf.first === "Left" ? "Right" : "Left") : p.want === "sleep" ? (M.state === "Asleep" ? "Awake" : "Asleep") : p.want;
+    const dup = k === "Vitamin D" ? M.vits.some(v => v.t >= startOfDay(p.t)) :
+      k === "Asleep" || k === "Awake" ? M.state === k && p.t - M.since < 10 * 60000 :
+      le && p.t - le.t < 90000 && (k === "Food" ? le.type === "Food" : le.type === "Feed" && le.side === k);
+    if (dup) { SENT[id] = { kind: k, t: k === "Vitamin D" ? p.t : k === "Asleep" || k === "Awake" ? M.since : le.t, dup: true }; drop(id); continue; }
+    const x = new Date(p.t), iso = x.getFullYear() + "-" + pad(x.getMonth() + 1) + "-" + pad(x.getDate()) + "T" + pad(x.getHours()) + ":" + pad(x.getMinutes()) + ":" + pad(x.getSeconds());
+    ops.push({ op: "add", kind: k, iso: toSrv(iso), off: -x.getTimezoneOffset() }); mine.push({ id: id, kind: k, t: p.t });
+    rows.push([toSrv(iso), hm(p.t) + " " + k, 0, ""]);
+  }
+  if (!ops.length) return d;
+  const r = await postJSON({ fn: "applyEdits", args: [ops] });
+  if (!r || !r.rows) throw new Error((r && r.error) || "Not saved");
+  mine.forEach(m => { SENT[m.id] = { kind: m.kind, t: m.t, ok: true }; drop(m.id); });
+  return r;
+}
+
 async function loadData() {
   try {
     const req = new Request(WIDGET_LINK + (WIDGET_LINK.indexOf("?") < 0 ? "?" : "&") + "key=" + encodeURIComponent(WIDGET_KEY));
     req.timeoutInterval = 20;
-    const d = await req.loadJSON();
-    if (d && d.rows) { fm.writeString(cachePath, JSON.stringify(d)); return { d: d, fresh: true }; }
+    let d = await req.loadJSON();
+    if (d && d.rows) { try { d = await sendPresses(d); } catch (e) {} fm.writeString(cachePath, JSON.stringify(d)); return { d: d, fresh: true }; }
     if (d && d.error) return { error: d.error };
   } catch (e) {}
   if (fm.fileExists(cachePath)) return { d: JSON.parse(fm.readString(cachePath)), fresh: false };
@@ -967,6 +1007,12 @@ async function quickScreen() {
   function load(d) { DATA = d; SRV_TZ=d.tz||null; skew = parseSrv(d.now) - Date.now(); M = build(d); }
   async function send(body, label) {
     if (busyNow) return; busyNow = true; status = "Saving…"; draw();
+    if (body.log) {
+      const id = savePress(body.log), r = await loadData(), s = SENT[id];
+      if (r.d) load(r.d);
+      status = s ? (s.dup ? "Already logged – nothing changed" : "✓ " + label + " · " + hm(s.t)) : "⏳ " + label + " is kept on this phone and saves by itself";
+      busyNow = false; draw(); return;
+    }
     try {
       const d = await postJSON(body);
       if (d && d.rows) { load(d); status = "✓ " + label + " · " + hm(now()); }
@@ -1054,22 +1100,13 @@ async function quickScreen() {
 // Run from the Shortcuts app ("Run Script" with a text such as Next, Left, Right, Sleep, Asleep, Awake, Vitamin D, Food):
 // logs in the background and hands a short result back to the shortcut, e.g. "✓ Left 09:12"
 async function fromShortcut(p) {
-  let want = String(p || "").trim(); const lw = want.toLowerCase();
-  const res = await loadData();
-  if (res.error || !res.fresh) { Script.setShortcutOutput("⚠️ " + (res.error || "No connection – not saved")); return; }
-  DATA = res.d; SRV_TZ=res.d.tz||null; skew = parseSrv(res.d.now) - Date.now(); M = build(res.d);
-  const lf = M.feeds[M.feeds.length - 1];
-  if (lw === "next" || lw === "feed") want = lf && lf.first === "Left" ? "Right" : "Left";
-  else if (lw === "sleep") want = M.state === "Asleep" ? "Awake" : "Asleep";
-  else want = { left: "Left", right: "Right", asleep: "Asleep", awake: "Awake", "vitamin d": "Vitamin D", "d-vitamin": "Vitamin D", food: "Food", mad: "Food", "grød": "Food" }[lw] || want;
-  if (["Left", "Right", "Asleep", "Awake", "Vitamin D", "Food"].indexOf(want) < 0) { Script.setShortcutOutput("⚠️ Unknown: " + want); return; }
-  const le = M.lastEntry, n0 = now();
-  if (le && le.type === "Feed" && le.side === want && n0 - le.t < 90000) { Script.setShortcutOutput("Already logged " + want + " " + hm(le.t)); return; }
-  if (want === "Vitamin D" && M.vits.some(v => v.t >= startOfDay(n0))) { Script.setShortcutOutput("💊 Already given today"); return; }
-  try {
-    const d = await postJSON({ log: want });
-    Script.setShortcutOutput(d && d.rows ? "✓ " + (want === "Asleep" ? "😴 Asleep" : want === "Awake" ? "☀️ Awake" : want === "Vitamin D" ? "💊 Vitamin D" : want === "Food" ? "🥣 Food" : want) + " " + hm(n0) : "⚠️ " + ((d && d.error) || "Not saved"));
-  } catch (e) { Script.setShortcutOutput("⚠️ No connection – not saved"); }
+  const raw = String(p || "").trim(), lw = raw.toLowerCase();
+  const want = { next: "next", feed: "next", sleep: "sleep", left: "Left", right: "Right", asleep: "Asleep", awake: "Awake", "vitamin d": "Vitamin D", "d-vitamin": "Vitamin D", food: "Food", mad: "Food", "grød": "Food" }[lw];
+  if (!want) { Script.setShortcutOutput("⚠️ Unknown: " + raw); return; }
+  const id = savePress(want), res = await loadData(), s = SENT[id];
+  const nice = k => k === "Asleep" ? "😴 Asleep" : k === "Awake" ? "☀️ Awake" : k === "Vitamin D" ? "💊 Vitamin D" : k === "Food" ? "🥣 Food" : k;
+  if (s) Script.setShortcutOutput(s.dup ? (s.kind === "Vitamin D" ? "💊 Already given today" : "Already logged " + nice(s.kind) + " " + hm(s.t)) : "✓ " + nice(s.kind) + " " + hm(s.t));
+  else Script.setShortcutOutput(res.error && res.error !== "No connection" ? "⚠️ " + res.error : "⏳ No answer. Kept on this phone, saves by itself");
 }
 
 if (config.runsInWidget) {
@@ -1517,10 +1554,16 @@ function fixSide(sd){
     .withFailureHandler(function(e){setSync('err','Not saved');toast((e&&e.message)||'Could not change');refresh()})
     .applyEdits([{op:'edit',row:feed.row,iso:feed.iso,newIso:feed.iso,side:sd}]);
 }
+var GONE=null;
+// after an undo: say what was removed, and let it be put back
+function undone(list){ GONE=list&&list.length?list:null; if(!GONE){ toast('Undone'); return; }
+  toast('<span class="tt">Removed '+esc(GONE.map(function(x){return x.kind+' '+hm(x.t)}).join(' + '))+'</span><button class="u" onclick="putBack()">Put back</button>',8000,true); }
+function putBack(){ var l=GONE; GONE=null; if(l) addLater(l,'Put back: '+l.map(function(x){return x.kind+' '+hm(x.t)}).join(' + ')); }
+document.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('#toast button'); if(b&&Date.now()-(+$('toast').getAttribute('data-at')||0)<600){ e.preventDefault(); e.stopPropagation(); } },true);
 function fixUndo(){
-  if(!LASTLOG)return; var ops=LASTLOG.map(function(x){return {op:'delete',row:x.row,iso:x.iso}}); LASTLOG=null;
+  if(!LASTLOG)return; var was=LASTLOG.map(function(x){return {kind:x.kind,t:parseSrv(x.iso)}}), ops=LASTLOG.map(function(x){return {op:'delete',row:x.row,iso:x.iso}}); LASTLOG=null;
   toast('Undoing…'); setSync('busy','Saving…');
-  google.script.run.withSuccessHandler(function(d){apply(d);toast('Undone')})
+  google.script.run.withSuccessHandler(function(d){apply(d);undone(was)})
     .withFailureHandler(function(e){setSync('err','Not saved');toast((e&&e.message)||'Could not undo');refresh()})
     .applyEdits(ops);
 }
@@ -1533,13 +1576,13 @@ function undoLast(){
   if(undoArmed>now()){
     // the other phone may have logged something since: only undo with fresh data, so we never remove the wrong entry
     if(Date.now()-FRESH>45000&&!flushing){ toast('Checking the latest entry…'); refresh(); undoArmed=now()+8000; setTimeout(render,8100); return; }
-    undoArmed=0; var le=M.lastEntry;
+    undoArmed=0; var le=M.lastEntry, was=[{kind:le.type==='Feed'?le.side:le.type==='Vitamin'?'Vitamin D':le.type,t:le.t}]; if(!was[0].kind||le.type==='Undo') was=null;
     if(!le.row){ // still waiting on the phone
       if(flushing){ toast('Saving it – try undo again in a second'); return; }
       for(var i=QUEUE.length-1;i>=0;i--){ if(toSrv(QUEUE[i][0])===le.iso){ QUEUE.splice(i,1); break; } }
-      saveQ(); M=build(withQueue(DATA)); render(); syncLabel(); toast('Undone'); return; }
+      saveQ(); M=build(withQueue(DATA)); render(); syncLabel(); undone(was); return; }
     busy=true; toast('Undoing…'); setSync('busy','Saving…');
-    google.script.run.withSuccessHandler(function(d){busy=false;apply(d);toast('Undone')})
+    google.script.run.withSuccessHandler(function(d){busy=false;apply(d);undone(was)})
       .withFailureHandler(function(e){busy=false;setSync('err','Not saved');toast((e&&e.message)||'Could not undo – try again');refresh()})
       .applyEdits([{op:'delete',row:le.row,iso:le.iso}]);
     return; }
@@ -2095,7 +2138,7 @@ function saveSettingsUI(){
     .withFailureHandler(function(e){sb.disabled=false;sb.textContent='Save';sheetErr((e&&e.message)||'Could not save')}).saveSettings(n);
 }
 /* ===== toast (same as the old app) ===== */
-var tt; function toast(t,ms,html){ var el=$('toast'); if(html)el.innerHTML=t; else el.textContent=t; el.classList.add('on'); clearTimeout(tt); tt=setTimeout(function(){el.classList.remove('on')},ms||2200); }
+var tt; function toast(t,ms,html){ var el=$('toast'); if(html){ el.innerHTML=t; el.setAttribute('data-at',Date.now()); } else el.textContent=t; el.classList.add('on'); clearTimeout(tt); tt=setTimeout(function(){el.classList.remove('on')},ms||2200); }
 
 var IC={
   moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 13.3A8.5 8.5 0 1 1 10.7 3.5a6.6 6.6 0 0 0 9.8 9.8z"/></svg>',
@@ -2358,7 +2401,7 @@ function quickAdd(t){
 }
 function quickUndo(){ var ops=QUNDO; QUNDO=null; if(!ops) return;
   if(!flushing) for(var i=QUEUE.length-1;i>=0;i--) if(toSrv(QUEUE[i][0])===ops[0].iso&&classify(QUEUE[i][1])+'|'+sideOf(QUEUE[i][1])===ops[0]._k){   // still only on this phone
-    QUEUE.splice(i,1); saveQ(); M=build(withQueue(DATA)); render(); syncLabel(); toast('Undone'); return; }
+    var w=[{kind:QUEUE[i][1],t:parseLocal(QUEUE[i][0])}]; QUEUE.splice(i,1); saveQ(); M=build(withQueue(DATA)); render(); syncLabel(); undone(w); return; }
   toast('Undoing…'); send(ops,'Undone'); }
 (function(){ var tm=null, el=null, x=0, y=0, held=false, quiet=0;
   function drop(){ clearTimeout(tm); tm=null; if(el) el.classList.remove('hold'); el=null; }
