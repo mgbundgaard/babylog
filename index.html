@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta name="babylog-build" content="2026-12-28a">
+<meta name="babylog-build" content="2026-12-28b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1254,6 +1254,13 @@ async function quickScreen() {
 
 // Run from the Shortcuts app ("Run Script" with a text such as Next, Left, Right, Sleep, Asleep, Awake, Vitamin D, Food):
 // logs in the background and hands a short result back to the shortcut, e.g. "✓ Left 09:12"
+// The word from the shortcut. Scriptable 1.8 hands it over as a list ("Input Type: Text"), older versions as plain text
+function shortcutWord() {
+  let p = args ? args.shortcutParameter : null;
+  if (p == null || p === "" || (Array.isArray(p) && !p.length)) p = args && args.plainTexts && args.plainTexts.length ? args.plainTexts : null;
+  while (p && typeof p === "object") p = Array.isArray(p) ? p[0] : p[Object.keys(p)[0]];
+  return p == null ? "" : String(p).trim();
+}
 async function fromShortcut(p) {
   const raw = String(p || "").trim(), lw = raw.toLowerCase();
   const want = { next: "next", feed: "next", sleep: "sleep", left: "Left", right: "Right", asleep: "Asleep", awake: "Awake", "vitamin d": "Vitamin D", "d-vitamin": "Vitamin D", food: "Food", mad: "Food", "grød": "Food" }[lw];
@@ -1267,8 +1274,8 @@ async function fromShortcut(p) {
 if (config.runsInWidget) {
   const widget = await build_widget();
   Script.setWidget(widget);
-} else if (args && args.shortcutParameter != null && String(args.shortcutParameter).trim() !== "") {
-  await fromShortcut(args.shortcutParameter);
+} else if (shortcutWord()) {
+  await fromShortcut(shortcutWord());
 } else {
   await quickScreen();
 }
