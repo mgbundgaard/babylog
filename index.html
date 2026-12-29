@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta name="babylog-build" content="2026-12-28b">
+<meta name="babylog-build" content="2026-12-29a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -29,7 +29,16 @@
   cfg=parse(location.hash);
   try{ if(cfg) localStorage.setItem(CK,JSON.stringify(cfg)); else cfg=JSON.parse(localStorage.getItem(CK)||'null'); }catch(e){}
   window.PWA={cfg:cfg,parse:parse,CK:CK};
+  // Answers can overtake each other on the way back. One that was read before the last change must not replace a newer one,
+  // or a press would vanish from the screen (and a deleted entry come back) until the next update.
+  var NEWEST=null, WROTE=0;
+  function newest(fn,from,d){ if(!d||!d.rows||!d.now) return d;
+    var gap=NEWEST&&PWA_time(NEWEST.now)-PWA_time(d.now), old=NEWEST&&((fn==='getData'&&WROTE>from)||(gap>0&&gap<120000));
+    if(fn!=='getData') WROTE=Date.now();
+    if(old) return NEWEST; NEWEST=d; return d; }
+  function PWA_time(x){ return new Date(x).getTime(); }
   function call(fn,args,ok,fail){
+    var from=Date.now();
     if(!cfg){ if(fail) fail(new Error('Not set up yet')); return; }
     var ctl=window.AbortController?new AbortController():null, t=setTimeout(function(){ if(ctl) ctl.abort(); },fn==='getData'?30000:60000);
     // the Sheet keeps Danish time: new times go in its zone, and a press made in another zone is marked with that zone
@@ -43,7 +52,7 @@
       .then(function(d){ clearTimeout(t);
         // the script saved the change and only tripped over its Homey step afterwards: fetch the log and carry on as saved
         if(d&&d.error&&/fresh is not defined/i.test(d.error)&&fn!=='getData'){ call('getData',[],ok,fail); return; }
-        if(d&&d.error){ if(/widget key/i.test(d.error)) setTimeout(showSetup,0); throw new Error(d.error); } if(ok) ok(d); })
+        if(d&&d.error){ if(/widget key/i.test(d.error)) setTimeout(showSetup,0); throw new Error(d.error); } d=newest(fn,from,d); if(ok) ok(d); })
       .catch(function(e){ clearTimeout(t); if(fail) fail(e&&e.name==='AbortError'?new Error('Timed out'):e); });
   }
   function runner(ok,fail){ return new Proxy({},{get:function(_,name){
@@ -693,11 +702,11 @@ function build(data){
     f.interval=i?f.start-feeds[i-1].start:null; });
 
   // sleep: collect, join short wake-ups, then decide which sleeps belong to the night
-  var LONG=4*HOUR, MERGE=15*MIN, state='', since=0, sinceEv=null, sinceMid=[], sleeps=[], wakes=[];
-  valid.forEach(function(e){ if(e.type!=='Asleep'&&e.type!=='Awake')return; if(e.type===state)return;
+  var twice=null, LONG=4*HOUR, MERGE=15*MIN, state='', since=0, sinceEv=null, sinceMid=[], sleeps=[], wakes=[];
+  valid.forEach(function(e){ if(e.type!=='Asleep'&&e.type!=='Awake')return; if(e.type===state){ if(e.t-since>=10*MIN) twice=e; return; }
     if(e.type==='Awake'&&state==='Asleep') sleeps.push({start:since,end:e.t,dur:e.t-since,a:sinceEv,b:e,mid:[]});
     if(e.type==='Asleep'&&state==='Awake') wakes.push({start:since,end:e.t,dur:e.t-since});
-    state=e.type; since=e.t; sinceEv=e; });
+    state=e.type; since=e.t; sinceEv=e; twice=null; });
   function dropWake(t){ wakes=wakes.filter(function(w){return w.start!==t}); }
   // woke for a few minutes and went straight back down = one sleep
   for(var i=sleeps.length-1;i>0;i--){ var A=sleeps[i-1], B=sleeps[i], gap=B.start-A.end;
@@ -783,7 +792,7 @@ function build(data){
   }
   var vits=valid.filter(function(e){return e.type==='Vitamin'}), foods=valid.filter(function(e){return e.type==='Food'});
   var lastEntry=null; for(var j=ev.length-1;j>=0;j--){ if(ev[j].type!=='Undo'&&!ev[j].cancel){lastEntry=ev[j];break;} }
-  return {S:S,vits:vits,foods:foods,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
+  return {S:S,twice:twice,vits:vits,foods:foods,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
           nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,like:like,sleepLo:sleepLo,sleepHi:sleepHi,isNight:isNight,effNs:ns,
           curKind:function(t){ if(state!=='Asleep') return ''; if(t-since>=LONG) return 'Night'; var pv=sleeps[sleeps.length-1]; return (isNight(since)&&!(pv&&pv.kind==='Night'&&morningNap(since,pv.end)))?'Night':'Nap'; },lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
 }
@@ -909,51 +918,61 @@ async function postJSON(body) {
 // Without a connection, or if iOS stops the script half way, the next run (the widget runs by itself) sends it with the right time.
 const PRESS = "babylog-press-";
 let SENT = {};   // what happened to each press in this run
-function savePress(want) {
+function savePress(want, same) {   // same: from a widget button, which may be showing an old state – then "asleep" while asleep is never a new press
   const t = Date.now(), id = PRESS + t + "-" + Math.random().toString(36).slice(2, 7) + ".json";
-  fm.writeString(fm.joinPath(fm.documentsDirectory(), id), JSON.stringify({ want: want, t: t })); return id;
+  fm.writeString(fm.joinPath(fm.documentsDirectory(), id), JSON.stringify({ want: want, t: t, same: !!same })); return id;
 }
 function waiting() { try { return fm.listContents(fm.documentsDirectory()).filter(f => f.indexOf(PRESS) === 0).sort(); } catch (e) { return []; } }
 function drop(id) { try { fm.remove(fm.joinPath(fm.documentsDirectory(), id)); } catch (e) {} }
 function use(d) { DATA = d; SRV_TZ = d.tz || null; skew = parseSrv(d.now) - Date.now(); M = build(d); }
-async function sendPresses(d) {
-  const ids = waiting(); if (!ids.length) return d;
+// what the waiting presses mean, given this log. save=false (no connection): nothing is thrown away, they are only shown
+function plan(d, save) {
   const rows = d.rows.slice(), ops = [], mine = [];
-  for (const id of ids) {
+  for (const id of waiting()) {
     let p; try { p = JSON.parse(fm.readString(fm.joinPath(fm.documentsDirectory(), id))); } catch (e) { continue; }
     SRV_TZ = d.tz || null;
     const can = p.want === "next" ? ["Left", "Right"] : p.want === "sleep" ? ["Asleep", "Awake"] : [p.want];
     const kindOf = r => String(r[1]).trim().slice(6);
     const there = rows.filter(r => Math.abs(parseSrv(r[0]) - p.t) <= 2500 && can.indexOf(kindOf(r)) >= 0)[0];
-    if (there) { SENT[id] = { kind: kindOf(there), t: p.t, ok: true }; drop(id); continue; }   // an earlier run got it through
+    if (there) { if (save) { SENT[id] = { kind: kindOf(there), t: p.t, ok: true }; drop(id); } continue; }   // an earlier run got it through
     // decide with the log as it was at the moment of the press
     use(Object.assign({}, d, { rows: rows.filter(r => parseSrv(r[0]) <= p.t + 1000) }));
     const lf = M.feeds[M.feeds.length - 1], le = M.lastEntry;
     const k = p.want === "next" ? (lf && lf.first === "Left" ? "Right" : "Left") : p.want === "sleep" ? (M.state === "Asleep" ? "Awake" : "Asleep") : p.want;
     const dup = k === "Vitamin D" ? M.vits.some(v => v.t >= startOfDay(p.t)) :
-      k === "Asleep" || k === "Awake" ? M.state === k && p.t - M.since < 10 * 60000 :
+      k === "Asleep" || k === "Awake" ? M.state === k && (p.same || p.t - M.since < 10 * 60000) :
       le && p.t - le.t < 90000 && (k === "Food" ? le.type === "Food" : le.type === "Feed" && le.side === k);
-    if (dup) { SENT[id] = { kind: k, t: k === "Vitamin D" ? p.t : k === "Asleep" || k === "Awake" ? M.since : le.t, dup: true }; drop(id); continue; }
+    if (dup) { if (save) { SENT[id] = { kind: k, t: k === "Vitamin D" ? p.t : k === "Asleep" || k === "Awake" ? M.since : le.t, dup: true }; drop(id); } continue; }
     const x = new Date(p.t), iso = x.getFullYear() + "-" + pad(x.getMonth() + 1) + "-" + pad(x.getDate()) + "T" + pad(x.getHours()) + ":" + pad(x.getMinutes()) + ":" + pad(x.getSeconds());
-    ops.push({ op: "add", kind: k, iso: toSrv(iso), off: -x.getTimezoneOffset() }); mine.push({ id: id, kind: k, t: p.t });
+    ops.push({ op: "add", kind: k, iso: toSrv(iso), off: -x.getTimezoneOffset() }); mine.push({ id: id, kind: k, t: p.t, iso: toSrv(iso) });
     rows.push([toSrv(iso), hm(p.t) + " " + k, 0, ""]);
   }
-  if (!ops.length) return d;
-  const r = await postJSON({ fn: "applyEdits", args: [ops] });
+  return { rows: rows, ops: ops, mine: mine };
+}
+async function sendPresses(d) {
+  const x = plan(d, true); if (!x.ops.length) return d;
+  const r = await postJSON({ fn: "applyEdits", args: [x.ops] });
   if (!r || !r.rows) throw new Error((r && r.error) || "Not saved");
-  mine.forEach(m => { SENT[m.id] = { kind: m.kind, t: m.t, ok: true }; drop(m.id); });
+  x.mine.forEach(m => { SENT[m.id] = { kind: m.kind, t: m.t, ok: true }; drop(m.id); });
   return r;
 }
+let WAIT = [];   // presses still only on this phone, shown as if they were in the log
+function withWaiting(d) { try { const x = plan(d, false); WAIT = x.mine; return Object.assign({}, d, { rows: x.rows }); } catch (e) { WAIT = []; return d; } }
 
 async function loadData() {
+  WAIT = [];
   try {
     const req = new Request(WIDGET_LINK + (WIDGET_LINK.indexOf("?") < 0 ? "?" : "&") + "key=" + encodeURIComponent(WIDGET_KEY));
     req.timeoutInterval = 20;
     let d = await req.loadJSON();
-    if (d && d.rows) { try { d = await sendPresses(d); } catch (e) {} fm.writeString(cachePath, JSON.stringify(d)); return { d: d, fresh: true }; }
+    if (d && d.rows) {
+      let sent = true; try { d = await sendPresses(d); } catch (e) { sent = false; }
+      try { fm.writeString(cachePath, JSON.stringify(d)); } catch (e) {}
+      return { d: sent ? d : withWaiting(d), fresh: true };
+    }
     if (d && d.error) return { error: d.error };
   } catch (e) {}
-  if (fm.fileExists(cachePath)) return { d: JSON.parse(fm.readString(cachePath)), fresh: false };
+  try { if (fm.fileExists(cachePath)) { const c = JSON.parse(fm.readString(cachePath)); if (c && c.rows) return { d: withWaiting(c), fresh: false }; } } catch (e) {}
   return { error: "No connection" };
 }
 
@@ -1097,7 +1116,9 @@ function homeWithButtons(w, s, res, napTxt) {
   for (const k of ["Left", "Right"]) { const b = btn(feeds, k[0], k, feedC, 44, s.nextSide === k, 24); b.size = new Size(72, 44); }
   const asleep = s.state === "Asleep";
   btn(R, asleep ? "☀️ Woke up" : "😴 Fell asleep", asleep ? "Awake" : "Asleep", sleepC, 44, false).size = new Size(150, 44);
-  if (s.vitOn && !s.vitGiven) btn(R, "💊 D-vitamin", "Vitamin D", new Color("#D9822B"), 30, false).size = new Size(150, 30);
+  const low = R.addStack(); low.layoutHorizontally(); low.spacing = 6; const vit = s.vitOn && !s.vitGiven;
+  btn(low, "🥣 Food", "Food", new Color("#4E9A3B"), 30, false, 14).size = new Size(vit ? 72 : 150, 30);
+  if (vit) btn(low, "💊 D-vit", "Vitamin D", new Color("#D9822B"), 30, false, 14).size = new Size(72, 30);
   if (!res.fresh) { const o = L.addText("offline"); o.font = Font.systemFont(9); o.textColor = muted; }
   return w;
 }
@@ -1139,7 +1160,8 @@ function homeLarge(w, s, res, napTxt) {
   btn(sl, asleep ? "☀️  He woke up" : "😴  He fell asleep", asleep ? "Awake" : "Asleep", sleepC, 64, true, 20);
   w.addSpacer(8);
   const last = w.addStack(); last.layoutHorizontally(); last.spacing = 8;
-  if (s.vitOn && !s.vitGiven) btn(last, "💊 D-vitamin", "Vitamin D", new Color("#D9822B"), 44, false, 16);
+  btn(last, "🥣 Food", "Food", new Color("#4E9A3B"), 44, false, 16);
+  if (s.vitOn && !s.vitGiven) btn(last, "💊 D-vit", "Vitamin D", new Color("#D9822B"), 44, false, 16);
   else if (s.vitOn) { const v = last.addStack(); v.layoutHorizontally(); v.centerAlignContent(); v.size = new Size(0, 44); v.addSpacer(); const t = v.addText("💊 Given ✓"); t.font = Font.boldSystemFont(15); t.textColor = new Color("#3A9D6B"); v.addSpacer(); }
   btn(last, "More…", "", muted, 44, false, 16);
   if (!res.fresh) { w.addSpacer(4); const o = w.addText("offline – last update"); o.font = Font.systemFont(10); o.textColor = muted; }
@@ -1160,12 +1182,14 @@ async function quickScreen() {
   let status = "", busyNow = false;
 
   function load(d) { DATA = d; SRV_TZ=d.tz||null; skew = parseSrv(d.now) - Date.now(); M = build(d); }
+  function kept(id, label) { const s = SENT[id];
+    return s ? (s.dup ? "Already logged – nothing changed" : "✓ " + label + " · " + hm(s.t)) : "⏳ " + label + " is kept on this phone and saves by itself"; }
   async function send(body, label) {
     if (busyNow) return; busyNow = true; status = "Saving…"; draw();
     if (body.log) {
-      const id = savePress(body.log), r = await loadData(), s = SENT[id];
+      const id = savePress(body.log), r = await loadData();
       if (r.d) load(r.d);
-      status = s ? (s.dup ? "Already logged – nothing changed" : "✓ " + label + " · " + hm(s.t)) : "⏳ " + label + " is kept on this phone and saves by itself";
+      status = kept(id, label);
       busyNow = false; draw(); return;
     }
     try {
@@ -1199,6 +1223,8 @@ async function quickScreen() {
     a.message = (le.type === "Feed" ? "Feed · " + (le.side || "") : le.type) + " at " + hm(le.t);
     a.addDestructiveAction("Undo"); a.addCancelAction("Cancel");
     a.presentAlert().then(i => { if (i === 0) {
+      const w = WAIT.filter(x => x.iso === le.iso)[0];
+      if (w) { drop(w.id); loadData().then(r => { if (r.d) load(r.d); status = "✓ Undone"; draw(); }); return; }   // was only on this phone
       if (!le.row) { status = "⚠️ Can't undo that one here – use the app"; draw(); return; }
       send({ undo: { row: le.row, iso: le.iso } }, "Undone"); } });
   }
@@ -1237,18 +1263,14 @@ async function quickScreen() {
     ], 52);
     table.reload();
   }
-  const res = await loadData();
-  if (res.error) { const a = new Alert(); a.title = "Baby log"; a.message = res.error; a.addAction("OK"); await a.present(); return; }
-  load(res.d); if (!res.fresh) status = "⚠️ Offline – showing the last saved data";
-  draw();
+  // a widget button: write the press down before anything else, so closing the screen too early can't lose it
   const want = (args && args.queryParameters && args.queryParameters.log) || "";
-  if (["Left", "Right", "Both", "Asleep", "Awake", "Vitamin D", "Food"].indexOf(want) >= 0) {
-    const le = M.lastEntry, n0 = now();
-    const dup = le && (want === "Vitamin D" ? M.vits.some(v => v.t >= startOfDay(n0)) :
-      (["Asleep", "Awake"].indexOf(want) >= 0 ? M.state === want : ((want === "Food" ? le.type === "Food" : le.type === "Feed" && le.side === want) && n0 - le.t < 90000)));
-    if (dup) { status = want === "Vitamin D" ? "Vitamin D was already given today" : "Already logged – nothing changed"; draw(); }
-    else send({ log: want }, kindName[want]);
-  }
+  const tapped = ["Left", "Right", "Both", "Asleep", "Awake", "Vitamin D", "Food"].indexOf(want) >= 0 ? savePress(want, true) : null;
+  const res = await loadData();
+  if (res.error) { const a = new Alert(); a.title = "Baby log"; a.message = res.error + (tapped ? "\n\n" + kindName[want] + " is kept on this phone and saves by itself." : ""); a.addAction("OK"); await a.present(); return; }
+  load(res.d); if (!res.fresh) status = "⚠️ Offline – showing the last saved data";
+  if (tapped) status = kept(tapped, kindName[want]);
+  draw();
   await table.present(false);
 }
 
@@ -1268,7 +1290,7 @@ async function fromShortcut(p) {
   const id = savePress(want), res = await loadData(), s = SENT[id];
   const nice = k => k === "Asleep" ? "😴 Asleep" : k === "Awake" ? "☀️ Awake" : k === "Vitamin D" ? "💊 Vitamin D" : k === "Food" ? "🥣 Food" : k;
   if (s) Script.setShortcutOutput(s.dup ? (s.kind === "Vitamin D" ? "💊 Already given today" : "Already logged " + nice(s.kind) + " " + hm(s.t)) : "✓ " + nice(s.kind) + " " + hm(s.t));
-  else Script.setShortcutOutput(res.error && res.error !== "No connection" ? "⚠️ " + res.error : "⏳ No answer. Kept on this phone, saves by itself");
+  else Script.setShortcutOutput(res.error && res.error !== "No connection" ? "⚠️ " + res.error + " (kept on this phone)" : "⏳ No answer. Kept on this phone, saves by itself");
 }
 
 if (config.runsInWidget) {
@@ -1372,11 +1394,11 @@ function build(data){
     f.interval=i?f.start-feeds[i-1].start:null; });
 
   // sleep: collect, join short wake-ups, then decide which sleeps belong to the night
-  var LONG=4*HOUR, MERGE=15*MIN, state='', since=0, sinceEv=null, sinceMid=[], sleeps=[], wakes=[];
-  valid.forEach(function(e){ if(e.type!=='Asleep'&&e.type!=='Awake')return; if(e.type===state)return;
+  var twice=null, LONG=4*HOUR, MERGE=15*MIN, state='', since=0, sinceEv=null, sinceMid=[], sleeps=[], wakes=[];
+  valid.forEach(function(e){ if(e.type!=='Asleep'&&e.type!=='Awake')return; if(e.type===state){ if(e.t-since>=10*MIN) twice=e; return; }
     if(e.type==='Awake'&&state==='Asleep') sleeps.push({start:since,end:e.t,dur:e.t-since,a:sinceEv,b:e,mid:[]});
     if(e.type==='Asleep'&&state==='Awake') wakes.push({start:since,end:e.t,dur:e.t-since});
-    state=e.type; since=e.t; sinceEv=e; });
+    state=e.type; since=e.t; sinceEv=e; twice=null; });
   function dropWake(t){ wakes=wakes.filter(function(w){return w.start!==t}); }
   // woke for a few minutes and went straight back down = one sleep
   for(var i=sleeps.length-1;i>0;i--){ var A=sleeps[i-1], B=sleeps[i], gap=B.start-A.end;
@@ -1462,7 +1484,7 @@ function build(data){
   }
   var vits=valid.filter(function(e){return e.type==='Vitamin'}), foods=valid.filter(function(e){return e.type==='Food'});
   var lastEntry=null; for(var j=ev.length-1;j>=0;j--){ if(ev[j].type!=='Undo'&&!ev[j].cancel){lastEntry=ev[j];break;} }
-  return {S:S,vits:vits,foods:foods,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
+  return {S:S,twice:twice,vits:vits,foods:foods,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
           nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,like:like,sleepLo:sleepLo,sleepHi:sleepHi,isNight:isNight,effNs:ns,
           curKind:function(t){ if(state!=='Asleep') return ''; if(t-since>=LONG) return 'Night'; var pv=sleeps[sleeps.length-1]; return (isNight(since)&&!(pv&&pv.kind==='Night'&&morningNap(since,pv.end)))?'Night':'Nap'; },lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
 }
@@ -1866,9 +1888,10 @@ var QKEY='babylog_queue', QUEUE=[], flushing=false, QN=0, FAILS=0, LASTSEND=null
 // every tap goes into this list first (kept on the phone), so a tap is never lost or ignored; it is sent in the background, in order
 try{ QUEUE=JSON.parse(localStorage.getItem(QKEY)||'[]')||[]; }catch(e){ QUEUE=[]; }
 QUEUE.forEach(function(q){ if(!q[2]) q[2]='o'+(QN++); if(q[4]==null) q[4]=0; });
-function saveQ(){ try{ localStorage.setItem(QKEY,JSON.stringify(QUEUE)); }catch(e){} }
+var QOK=true;   // false = this phone would not store the list: then the one in memory is the only one
+function saveQ(){ try{ localStorage.setItem(QKEY,JSON.stringify(QUEUE)); QOK=true; }catch(e){ QOK=false; } }
 // the app can be open twice on one phone (home screen + Safari): always work from the saved list, so one copy can't bring back presses the other already sent
-function loadQ(){ try{ var q=JSON.parse(localStorage.getItem(QKEY)||'[]'); if(Array.isArray(q)) QUEUE=q; }catch(e){} }
+function loadQ(){ if(!QOK) return; try{ var q=JSON.parse(localStorage.getItem(QKEY)||'[]'); if(Array.isArray(q)) QUEUE=q; }catch(e){} }
 window.addEventListener('storage',function(e){ if(e.key===QKEY&&!flushing){ loadQ(); if(DATA){ M=build(withQueue(DATA)); render(); } syncLabel(); } });
 function withQueue(data){ if(!QUEUE.length||!data)return data; var d=JSON.parse(JSON.stringify(data));
   QUEUE.forEach(function(q){ d.rows.push([toSrv(q[0]),q[0].substr(11,5)+' '+q[1]]); }); return d; }
@@ -1883,6 +1906,9 @@ function apply(data){
   dropSaved(data); DATA=data; FRESH=Date.now(); SRV_TZ=data.tz||null; skew=parseSrv(data.now)-Date.now(); M=build(withQueue(data)); render(); syncLabel();
 }
 var TABID=Math.random().toString(36).slice(2);
+// the same page after a reload is not "another copy": keep its name, and let go of the lock when it closes
+try{ TABID=sessionStorage.getItem('babylog_tab')||TABID; sessionStorage.setItem('babylog_tab',TABID); }catch(e){}
+window.addEventListener('pagehide',function(){ flushLock(false); });
 function otherFlushing(){ try{ var l=JSON.parse(localStorage.getItem('babylog_flush')||'null'); return !!(l&&l.id!==TABID&&l.until>Date.now()); }catch(e){ return false; } }
 function flushLock(on){ try{ if(on) localStorage.setItem('babylog_flush',JSON.stringify({id:TABID,until:Date.now()+35000}));
   else { var l=JSON.parse(localStorage.getItem('babylog_flush')||'null'); if(l&&l.id===TABID) localStorage.removeItem('babylog_flush'); } }catch(e){} }
@@ -1896,7 +1922,7 @@ function flushQueue(){
   var live=ls&&FAILS===0&&sending.length===ls.ids.length&&ls.ids.every(function(id){return ids.indexOf(id)>=0})&&Date.now()-ls.tap<20000;
   sending.forEach(function(q){ q[3]=live?'live':'add'; }); saveQ(); syncLabel();
   function ok(d){ flushing=false; flushLock(false); FAILS=0; var old=sending.filter(function(q){return Date.now()-q[4]>60000}).length;
-    QUEUE=QUEUE.filter(function(q){return ids.indexOf(q[2])<0}); saveQ(); apply(d);
+    loadQ(); QUEUE=QUEUE.filter(function(q){return ids.indexOf(q[2])<0}); saveQ(); apply(d);
     if(ls&&LASTSEND===ls&&ls.ids.every(function(id){return ids.indexOf(id)>=0})){ LASTSEND=null;
       if(ls.kinds[0]!=='UNDO'&&Date.now()-ls.tap<15000){ LASTLOG=findLogged(d,ls.kinds,ls.t0); if(LASTLOG) fixToast(ls.label,ls.kinds); } }
     else if(old) toast('Saved '+old+' entr'+(old>1?'ies':'y')+' from when you were offline');
@@ -1930,7 +1956,7 @@ function logMany(kinds){
   if(kinds.length===1&&le&&le.type==='Feed'&&le.side===kinds[0]&&now()-le.t<90*1000){ toast('Already logged '+kinds[0]+' at '+hm(le.t)); return; }
   if(kinds.length===1&&kinds[0]==='Food'&&le&&le.type==='Food'&&now()-le.t<90*1000){ toast('Already logged food at '+hm(le.t)); return; }
   undoArmed=0; LASTLOG=null; haptic();
-  var t0=now(), ids=[];
+  var t0=now(), ids=[]; loadQ();
   kinds.forEach(function(k,i){ var id='t'+Date.now().toString(36)+(QN++); ids.push(id); QUEUE.push([nowIso(i*1000),k,id,0,Date.now()]); }); saveQ();
   // show it straight away, then save in the background
   if(DATA){ M=build(withQueue(DATA)); render(); }
@@ -2245,7 +2271,11 @@ function openV3(i){ ITEMS=V3ITEMS; openItem(i); }
 // a forgotten press: "awake" right through the night, or a "nap" that has gone on for hours
 var MISS_SKIP={};
 function missedPress(n){
-  if(!M||MISS_SKIP[M.since]) return null;
+  if(!M) return null;
+  var tw=M.twice; if(tw&&n-tw.t<8*HOUR&&!MISS_SKIP[tw.t]){ var sl=M.state==='Asleep';
+    return {twice:tw.t,kind:sl?'Awake':'Asleep',t:sl?Math.max(M.since+MIN,tw.t-10*MIN):M.since+Math.round((tw.t-M.since)/2/MIN)*MIN,
+      q:(sl?'“Fell asleep”':'“Woke up”')+' was pressed at '+hm(M.since)+' and again at '+hm(tw.t)+'. Did he '+(sl?'wake up':'sleep')+' in between?'}; }
+  if(MISS_SKIP[M.since]) return null;
   var since=M.since, d=n-since, fs=M.feeds.filter(function(f){return f.start>since});
   if(M.state==='Awake'){
     var crossesNight=false; for(var t=since;t<=n;t+=30*MIN){ var m=minsOfDay(t); if(m>=60&&m<240){ crossesNight=true; break; } }
@@ -2261,7 +2291,8 @@ function missedPress(n){
 }
 function missFix(){ var x=missedPress(now()); if(!x)return; addLater([{kind:x.kind,t:x.t}],(x.kind==='Asleep'?'Fell asleep ':'Woke up ')+hm(x.t)+' added'); }
 function missPick(){ var x=missedPress(now()); openEarlier('sleep'); if(x){ try{ $('ek').onpick(x.kind==='Asleep'?'Fell asleep':'Woke up'); setT('ea',x.t); ecUpdate(); }catch(e){} } }
-function missNo(){ MISS_SKIP[M.since]=1; render(); }
+function missNo(){ var x=missedPress(now()); MISS_SKIP[x&&x.twice||M.since]=1; render(); }
+function missedOne(n){ var x=missedPress(n); return x&&!x.twice?x:null; }   // a press that is surely missing, so the sleep state itself is in doubt
 function v3Init(){
   document.documentElement.classList.add('look-v3');
   document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){ m.content=/dark/.test(m.media||'')?'#000000':'#F2F2F7'; });
@@ -2320,11 +2351,11 @@ function renderV3(n){
   if(st==='Asleep'){ var night=M.curKind(n)==='Night';
     h+='<div class="v3-lab"><i></i>'+(night?'Asleep · night':'Napping')+'</div><div class="v3-big">'+bigDur(n-M.since)+'</div><div class="v3-meta">since '+hm(M.since)+'</div>';
     if(night){ if(us&&us.up!=null){ var up=d0+us.up*MIN; if(up<n-12*HOUR)up+=DAY; if(up>n+12*HOUR)up-=DAY; h+='<div class="v3-next"><span>Usually up</span><b>~'+fmtTod(us.up)+'</b><em>'+(up>=n?'in '+dur(up-n,true):dur(n-up,true)+' ago')+'</em></div>'; } }
-    else if(missedPress(n)) h+='<div class="v3-next"><span>Check</span><b>Still asleep?</b><em>see above</em></div>';
+    else if(missedOne(n)) h+='<div class="v3-next"><span>Check</span><b>Still asleep?</b><em>see above</em></div>';
     else if(plan[0]&&plan[0].wake) h+='<div class="v3-next"><span>Likely awake</span><b>~'+hm(plan[0].e)+'</b><em>in '+dur(plan[0].e-n,true)+'</em></div>';
   } else if(st==='Awake'){
     h+='<div class="v3-lab"><i></i>Awake</div><div class="v3-big">'+bigDur(n-M.since)+'</div><div class="v3-meta">since '+hm(M.since)+'</div>';
-    if(missedPress(n)) h+='<div class="v3-next"><span>Check</span><b>Not logged?</b><em>see above</em></div>';
+    if(missedOne(n)) h+='<div class="v3-next"><span>Check</span><b>Not logged?</b><em>see above</em></div>';
     else if(M.kindNow==='Night'||M.kindNow==='Evening') h+='<div class="v3-next"><span>'+(M.kindNow==='Night'?'Night waking':'Woke in the evening')+'</span><b>Back down</b><em>after the feed</em></div>';
     else if(M.nextSleep){ var dn=M.nextSleep-n, wd=M.nextSleep-S.windDown*MIN, c2=n>=M.nextSleep+15*MIN?'bad':n>=wd?'warn':'';
       h+='<div class="v3-next '+c2+'"><span>'+(M.isBedtime?'Bedtime':'Next nap')+(n>=wd&&dn>0?' · wind down':'')+'</span><b>~'+hm(M.nextSleep)+'</b><em>'+(dn>0?'in '+dur(dn,true):dur(-dn,true)+' over')+'</em></div>'; }
@@ -2332,12 +2363,12 @@ function renderV3(n){
   $('v3status').innerHTML=h+'</div>';
   var mp=missedPress(n);
   $('v3miss').innerHTML=mp?'<div class="placeAsk v3miss"><div class="pa-l">'+mp.q+'</div><div class="pa-s">'+(mp.kind==='Asleep'?'Best guess: asleep at ':'Best guess: awake at ')+'<b>'+hm(mp.t)+'</b>'+(mp.why?' ('+mp.why+')':'')+'</div>'+
-    '<div class="pa-b"><button onclick="missFix()">Add '+hm(mp.t)+'</button><button onclick="missPick()">Other time</button><button class="skip" onclick="missNo()">It’s right</button></div></div>':'';
+    '<div class="pa-b"><button onclick="missFix()">Add '+hm(mp.t)+'</button><button onclick="missPick()">Other time</button><button class="skip" onclick="missNo()">'+(mp.twice?'No':'It’s right')+'</button></div></div>':'';
 
   // the four buttons
   var vit=S.vitOn!==false, td=vit?vitToday(n):[], late=vit&&!td.length&&minsOfDay(n)>=toMin(S.vitTime||'10:00'), asleep=st==='Asleep';
   function B(cls,ic,t,sub,fn){ return '<button class="v3-btn '+cls+'" onclick="'+fn+'"><span class="ic">'+ic+'</span><span class="tx"><b>'+t+'</b><small>'+sub+'</small></span></button>'; }
-  var sleepSub=missedPress(n)?'See note above':asleep?'Since '+hm(M.since):(M.nextSleep&&M.kindNow!=='Night'&&M.kindNow!=='Evening'?(M.isBedtime?'Bed ~':'Nap ~')+hm(M.nextSleep):'Tap when he sleeps');
+  var sleepSub=missedOne(n)?'See note above':asleep?'Since '+hm(M.since):(M.nextSleep&&M.kindNow!=='Night'&&M.kindNow!=='Evening'?(M.isBedtime?'Bed ~':'Nap ~')+hm(M.nextSleep):'Tap when he sleeps');
   $('v3acts').className='v3-acts'+(vit?' three':'');   // with food there are five (or four) buttons; sleep takes a whole row when there are five
   $('v3acts').innerHTML=B('feed'+(side==='Left'?' on':''),'L','Left',side==='Left'?'Suggested side':'Feed',"log('Left')")+
     B('feed'+(side==='Right'?' on':''),'R','Right',side==='Right'?'Suggested side':'Feed',"log('Right')")+
@@ -2610,7 +2641,7 @@ function saveEarlier(){
   addLater([{kind:k,t:a}],(v==='Left'||v==='Right'?'Feed · '+v:v)+' '+hm(a)+' added');
 }
 // add entries for an earlier time: shown at once and saved in the background like a normal tap
-function addLater(list,msg){
+function addLater(list,msg){ loadQ();
   list.forEach(function(e){ QUEUE.push([isoOf(e.t)+':00',e.kind,'e'+Date.now().toString(36)+(QN++),0,Date.now()]); });
   saveQ(); LASTSEND=null; haptic(); closeSheet();
   if(DATA){ M=build(withQueue(DATA)); render(); } toast(msg); syncLabel(); flushQueue();
