@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="babylog-build" content="2026-12-29a">
+<meta name="babylog-build" content="2026-12-30a">
 <meta name="babylog-design" content="new">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -42,7 +42,8 @@
         else if(o.op==='edit'&&o.newIso&&o.newIso!==o.iso) o.newIso=toSrv(o.newIso);
         return o; })].concat(args.slice(1)); }catch(e){}
     fetch(cfg.u,{method:'POST',body:JSON.stringify({key:cfg.k,fn:fn,args:args}),redirect:'follow',signal:ctl?ctl.signal:undefined})
-      .then(function(r){ if(!r.ok) throw new Error('Server error '+r.status); return r.json(); })
+      .catch(function(e){ throw e&&e.name==='AbortError'?e:new Error(fn==='getData'?'No connection':'No connection – not saved'); })   // the browser's own words ("Load failed") say nothing
+      .then(function(r){ if(!r.ok) throw new Error('Server error '+r.status); return r.json().catch(function(e){ throw e&&e.name==='AbortError'?e:new Error('No proper answer from the Google Sheet – try again'); }); })
       .then(function(d){ clearTimeout(t);
         // the script saved the change and only tripped over its Homey step afterwards: fetch the log and carry on as saved
         if(d&&d.error&&/fresh is not defined/i.test(d.error)&&fn!=='getData'){ call('getData',[],ok,fail); return; }
@@ -324,7 +325,7 @@ html.night .feed1 i:not(.fo){background:none;color:var(--ink2);box-shadow:inset 
 .segn{display:flex}
 
 /* ---------- toast ---------- */
-.toast{position:fixed;left:50%;bottom:calc(var(--bottom,150px) + 10px);z-index:40;transform:translate(-50%,10px);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;
+.toast{position:fixed;left:50%;bottom:calc(var(--bottom,150px) + 10px);z-index:80;transform:translate(-50%,10px);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;
   background:var(--ink);color:var(--bg);font-size:14.5px;font-weight:600;border-radius:14px;padding:11px 14px;width:max-content;max-width:calc(100% - 24px);display:flex;align-items:center;gap:8px;flex-wrap:wrap;box-shadow:0 10px 30px rgba(0,0,0,.18)}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .toast .tt{margin-right:4px}
@@ -429,6 +430,13 @@ html.night .seg button.on{background:var(--sleep-t)}
 .b-pri{color:var(--on-sleep)} .chips button.on{color:var(--on-sleep)}
 .seg button.on{background:var(--card)} html.night .seg button.on{background:var(--sleep-t)}
 .sum table td,.sum table th{white-space:nowrap} .sum table{font-size:12.5px} .sum th,.sum td{padding-left:4px;padding-right:4px}
+#pl{flex-wrap:wrap} #pl button{flex:1 1 auto;padding-left:8px;padding-right:8px}   /* place names differ in length */
+.setrow>span{overflow-wrap:anywhere}
+@media print{ :root,html.night{--ink2:#444;--muted:#555;--line:#ccc} }
+.tctl input{min-width:0}
+.setgrp>.setrow:has(+ .sh-sub){border-bottom-left-radius:14px;border-bottom-right-radius:14px}
+@media (max-width:380px){ .sum th,.sum td{padding-left:3px;padding-right:3px} }
+@media (max-width:350px){ #sheet .stats.four b{font-size:20px} .sum th,.sum td{padding-left:2px;padding-right:2px} .sum table{font-size:11.5px} .sum th{font-size:10px} .sum th:first-child,.sum td:first-child{padding-left:7px} .sum th:last-child,.sum td:last-child{padding-right:7px} }
 #a2hs{top:calc(10px + env(safe-area-inset-top))}
 </style>
 </head>
@@ -871,7 +879,7 @@ async function build_widget() {
 
   if (fam === "accessoryInline") {
     let t = "🍼 " + (s.feedAt ? hmT(s.feedStart) : "–") + (s.nextSide ? " " + s.nextSide[0] : "");
-    t += s.state === "Asleep" ? "  😴 since " + hmT(s.since) : s.nextSleep ? "  ☀️ nap " + hmT(s.nextSleep) : "";
+    t += s.state === "Asleep" ? "  😴 since " + hmT(s.since) : s.nextSleep ? (s.isBedtime ? "  ☀️ bed " : "  ☀️ nap ") + hmT(s.nextSleep) : "";
     w.addText(t);
     return w;
   }
@@ -1411,7 +1419,7 @@ function renderPatterns2(n){
       li+='<div class="p-r nap"><b>'+fmtTod(median(r.map(function(x){return x.st})))+'</b><div><span>Nap '+(i+1)+' · '+dur(median(r.map(function(x){return x.d})),true)+'</span><small>'+(aws.length?'after '+dur(median(aws),true)+' awake':'')+'</small></div></div>'; });
     if(cur.bed!=null) li+='<div class="p-r bed"><b>'+fmtTod(cur.bed)+'</b><div><span>Bedtime</span><small>'+(bedAw.length?'after '+dur(median(bedAw),true)+' awake':'')+'</small></div></div>';
     var segN=counts.length>1?'<div class="seg sm segn" style="margin:2px 0 10px">'+counts.slice().sort(function(a,b){return a-b}).map(function(c){
-      return '<button class="'+(c===pick?'on':'')+'" onclick="PSEL.naps='+c+';render()">'+c+' naps<span style="display:block;font-size:11.5px;font-weight:500;color:var(--muted)">'+byC[c].length+' day'+(byC[c].length>1?'s':'')+'</span></button>'; }).join('')+'</div>':'';
+      return '<button class="'+(c===pick?'on':'')+'" onclick="PSEL.naps='+c+';render()">'+c+(c===1?' nap':' naps')+'<span style="display:block;font-size:11.5px;font-weight:500;color:var(--muted)">'+byC[c].length+' day'+(byC[c].length>1?'s':'')+'</span></button>'; }).join('')+'</div>':'';
     hd+=segN+'<div class="p-list">'+li+'</div>'+(cur.aw?'<div class="p-foot">Awake time between sleeps: usually <b>'+dur(cur.aw,true)+'</b>'+(P.aw?' (week before '+dur(P.aw,true)+')':'')+'.</div>':'');
   } else hd+='<div class="empty">No naps logged in the last 7 days.</div>';
   $('pDay').innerHTML=hd;
@@ -1770,7 +1778,7 @@ function summaryHtml(days,forPrint){
   var rows=summaryData(days), S=M.S, n=now();
   var ageD=Math.floor((n-parseLocal(S.birth+'T00:00:00'))/DAY), age=Math.floor(ageD/7)+' weeks '+(ageD%7)+' days';
   if(!rows.length) return '<div class="empty">Not enough data yet.</div>';
-  var anyFood=rows.some(function(r){return r.food});
+  var anyFood=rows.some(function(r){return r.food}), short=function(ms){ return forPrint?durS(ms):durS(ms).replace(/h (\d+)m$/,'h$1'); };   // on the phone "14h53", so every column fits
   var bedM=rows.filter(function(r){return r.bed}).map(function(r){return todMin(r.bed,true)}), upM=rows.filter(function(r){return r.up}).map(function(r){return todMin(r.up)});
   var stretches=rows.map(function(r){return r.stretch}).filter(Boolean), allNap=[].concat.apply([],rows.map(function(r){return r.napLen}));
   var from=new Date(rows[0].d), to=new Date(rows[rows.length-1].d), fmt=function(d){return d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})};
@@ -1791,7 +1799,7 @@ function summaryHtml(days,forPrint){
       '<div><b>'+(sumAvg(rows,'nfeeds')==null?'–':Math.round(sumAvg(rows,'nfeeds')*10)/10)+'</b><span>Feeds during the night</span></div>'+
       (S.vitOn!==false?'<div><b>'+rows.filter(function(r){return r.vit}).length+' / '+rows.length+'</b><span>Days with vitamin D</span></div>':'')+
     '</div><h4>Day by day</h4><table><tr><th>Day</th><th>Feeds</th>'+(anyFood?'<th>Food</th>':'')+'<th>Sleep</th><th>Naps</th><th>Bed</th><th>Stretch</th>'+(S.vitOn!==false?'<th>D</th>':'')+'</tr>'+
-    rows.map(function(r){ return '<tr><td>'+new Date(r.d).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'numeric'})+'</td><td>'+r.feeds+'</td>'+(anyFood?'<td>'+r.food+'</td>':'')+'<td>'+durS(r.sleep)+'</td><td>'+r.naps+'</td><td>'+(r.bed?hm(r.bed):'–')+'</td><td>'+durS(r.stretch)+'</td>'+(S.vitOn!==false?'<td>'+(r.vit?'✓':'–')+'</td>':'')+'</tr>'; }).join('')+
+    rows.map(function(r){ return '<tr><td>'+new Date(r.d).toLocaleDateString('en-GB',forPrint?{weekday:'short',day:'numeric',month:'numeric'}:{weekday:'short',day:'numeric'})+'</td><td>'+r.feeds+'</td>'+(anyFood?'<td>'+r.food+'</td>':'')+'<td>'+short(r.sleep)+'</td><td>'+r.naps+'</td><td>'+(r.bed?hm(r.bed):'–')+'</td><td>'+short(r.stretch)+'</td>'+(S.vitOn!==false?'<td>'+(r.vit?'✓':'–')+'</td>':'')+'</tr>'; }).join('')+
     '</table><div class="note">Feeds: presses within '+S.groupMin+' min count as one feed. Night: from bedtime until he is up for the day; "stretch" is the longest time asleep without a feed. Bed and stretch are listed on the day the night starts.</div></div>';
   return h;
 }
@@ -1823,8 +1831,9 @@ function lastNight(n){ var d0=startOfDay(n), l=nightsList().filter(function(x){r
 var MISS_SKIP={};
 function missedPress(n){
   if(!M) return null;
+  // 15 min before the second press: a shorter time awake is joined into one sleep, and the answer would change nothing on the screen
   var tw=M.twice; if(tw&&n-tw.t<8*HOUR&&!MISS_SKIP[tw.t]){ var sl=M.state==='Asleep';
-    return {twice:tw.t,kind:sl?'Awake':'Asleep',t:sl?Math.max(M.since+MIN,tw.t-10*MIN):M.since+Math.round((tw.t-M.since)/2/MIN)*MIN,
+    return {twice:tw.t,kind:sl?'Awake':'Asleep',t:sl?Math.max(M.since+MIN,tw.t-15*MIN):M.since+Math.round((tw.t-M.since)/2/MIN)*MIN,
       q:(sl?'“Fell asleep”':'“Woke up”')+' was pressed at '+hm(M.since)+' and again at '+hm(tw.t)+'. Did he '+(sl?'wake up':'sleep')+' in between?'}; }
   if(MISS_SKIP[M.since]) return null;
   var since=M.since, d=n-since, fs=M.feeds.filter(function(f){return f.start>since});
@@ -1911,7 +1920,7 @@ function dtInput(id,t){return '<input type="datetime-local" class="dt" id="'+id+
 function readDt(id){var v=$(id).value; if(!v)return null; return v.length===16?v+':00':v.substr(0,19)}
 function shift(id,mins){var v=readDt(id); if(!v)return; $(id).value=isoOf(parseLocal(v)+mins*MIN);}
 function nudges(id){return '<div class="chips">'+[-15,-5,-1,1,5,15].map(function(m){return '<button onclick="shift(\''+id+'\','+m+')">'+(m>0?'+':'−')+Math.abs(m)+' min</button>'}).join('')+'</div>'}
-function seg(id,opts,val){return '<div class="seg" id="'+id+'" data-v="'+val+'">'+opts.map(function(o){return '<button class="'+(o===val?'on':'')+'" onclick="pick(\''+id+'\',\''+o+'\')">'+o+'</button>'}).join('')+'</div>'}
+function seg(id,opts,val){return '<div class="seg" id="'+id+'" data-v="'+esc(val)+'">'+opts.map(function(o){return '<button class="'+(o===val?'on':'')+'" onclick="pick(\''+id+'\',this.textContent)">'+esc(o)+'</button>'}).join('')+'</div>'}
 function pick(id,v){var el=$(id); el.setAttribute('data-v',v); Array.prototype.forEach.call(el.children,function(b){b.classList.toggle('on',b.textContent===v)}); if(el.onpick)el.onpick(v);}
 function openSheet(html){ $('sheetBody').innerHTML=html; $('ov').classList.add('on'); $('sheet').classList.add('on'); }
 function closeSheet(){ $('ov').classList.remove('on'); $('sheet').classList.remove('on'); }
@@ -1926,7 +1935,8 @@ function closeSheet(){ $('ov').classList.remove('on'); $('sheet').classList.remo
   document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&sh.classList.contains('on')) closeSheet(); });
 })();
 
-function sheetErr(t){var e=$('sheetErr'); if(e)e.textContent=t||'';}
+// without an open sheet the message would be written where nobody can see it
+function sheetErr(t){var e=$('sheetErr'); if(e&&$('sheet').classList.contains('on'))e.textContent=t||''; else if(t)toast(t,4000);}
 function acts(saveFn,saveTxt){return '<div class="err" id="sheetErr"></div><div class="acts"><button class="b-sec" onclick="closeSheet()">Cancel</button><button class="b-pri" id="saveBtn" onclick="'+saveFn+'">'+(saveTxt||'Save')+'</button></div>'}
 function delBtn(fn,txt){return '<button class="b-del" id="delBtn" onclick="armDel(this,\''+fn+'\')">'+txt+'</button>'}
 function armDel(b,fn){ if(b.classList.contains('arm')){ window[fn](); return; } b.classList.add('arm'); b.textContent='Tap again to delete'; }
@@ -1956,6 +1966,8 @@ function send(ops,msg,tries){
 function savedAnyway(e){ return /fresh is not defined/i.test(String(e&&e.message||e||'')); }
 function future(iso){return parseLocal(iso)>now()+60000}
 
+// the places from the settings, and the one this sleep already has if it is no longer among them
+function placeOpts(cur){ var a=M.S.places.slice(); if(cur&&a.indexOf(cur)<0) a.push(cur); return a.concat(['–']); }
 var EDIT=null;
 function openItem(i){
   var it=ITEMS[i]; if(!it)return; EDIT=it; RM={};
@@ -1979,7 +1991,7 @@ function openItem(i){
     var s=it.ref, h2='<h3>'+(s.b?(s.kind==='Night'?'Night sleep':'Nap'):'Sleeping now')+'</h3><div class="sh-sub">'+dayName(s.start)+(s.b?' · '+dur(s.b.t-s.a.t,true):'')+'</div>'+
       '<div class="fld"><label>Fell asleep</label>'+dtInput('ta',s.a.t)+nudges('ta')+'</div>'+
       (s.b?'<div class="fld"><label>Woke up</label>'+dtInput('tb',s.b.t)+nudges('tb')+'</div>':'')+
-      (s.a&&s.a.row?'<div class="fld"><label>Where</label>'+seg('pl',M.S.places.concat(['–']),s.place||(s.a.place)||'–')+'</div>':'')+
+      (s.a&&s.a.row?'<div class="fld"><label>Where</label>'+seg('pl',placeOpts(s.place||s.a.place),s.place||s.a.place||'–')+'</div>':'')+
       acts('saveSleep()')+delBtn('deleteItem',s.b?'Delete this sleep':'Delete – he isn\'t asleep');
     openSheet(h2);
   }
@@ -2294,7 +2306,7 @@ function renderDial(n){
     st=M.state?(on?(M.curKind(n)==='Night'?'Asleep':'Napping'):'Awake')+'<span class="c-sn"> since '+hm(M.since)+'</span>':'Sleep';
     big=M.state?bigDur(n-M.since):'–'; sub=M.state?(nsp?nsp.rel:''):'Tap “Fell asleep”';
     if(nsp) nxt='<div class="c-nx'+(nsp.tone?' '+nsp.tone:'')+'">'+(/\d/.test(nsp.t)?nsp.lab+' <b>'+nsp.t+'</b>':'<b>'+nsp.t+'</b>')+'</div>'; }
-  else { st=new Date(d0+12*HOUR).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}); big=tot?bigDur(tot):'–'; sub='asleep, '+nn+' nap'+(nn===1?'':'s')+', '+fd.length+' feeds'; }
+  else { st=new Date(d0+12*HOUR).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}); big=tot?bigDur(tot):'–'; sub='asleep, '+nn+' nap'+(nn===1?'':'s')+', '+fd.length+' feed'+(fd.length===1?'':'s'); }
   var us=v3Usual(n), up=(us&&us.up!=null?us.up:toMin(M.S.nightEnd))/4, bd=(M.bedAvg!=null?M.bedAvg:toMin(M.S.nightStart))/4;
   var html='<div class="dialbox"><div class="dial'+(PICK?' picked':'')+(DIAL_DONE?'':' first')+'" onclick="dialTap(event)" style="--up:'+up.toFixed(1)+';--bed:'+bd.toFixed(1)+'"><svg viewBox="0 0 440 440" aria-hidden="true"><circle class="d-disc" cx="220" cy="220" r="192"/></svg><div class="rim"></div>'+
     '<svg viewBox="0 0 440 440" role="img" aria-label="The day as a dial: sleep on the ring, feeds inside it"><circle class="d-track" cx="220" cy="220" r="'+(R0+R1)/2+'"/>'+ticks+labs+p+'<g class="d-day">'+s+f+'</g>'+x+'</svg>'+
@@ -2343,7 +2355,7 @@ function openFrom(list,i){ ITEMS=LISTS[list]||[]; openItem(i); }
 function openLog(){ if(!M) return; openSheet('<h3>Log</h3><div id="logHost"></div>'); $('logHost').appendChild($('side')); LOGOPEN=true; render(); }
 function sideHome(){ var s=$('side'); if(s&&s.parentNode!==$('app')) $('app').appendChild(s); LOGOPEN=false; if(SELDAY){ SELDAY=0; PICK=null; if(M) render(); } }
 var _openSheet=openSheet, _closeSheet=closeSheet;
-openSheet=function(h){ if(LOGOPEN) sideHome(); _openSheet(h); $('sheet').scrollTop=0; };
+openSheet=function(h){ if(LOGOPEN) sideHome(); _openSheet(h); $('sheet').scrollTop=0; $('toast').classList.remove('on'); };   // messages lie above sheets: an old "Undo" must not lie on a new one
 closeSheet=function(){ _closeSheet(); if(LOGOPEN) setTimeout(function(){ if(!$('sheet').classList.contains('on')&&LOGOPEN) sideHome(); },320); };
 function dayEntries(a,b,n){
   var sl=allSleeps(n), nights={}, evs=[];
@@ -2377,7 +2389,7 @@ function renderSide(n){
   var maxBack=Math.min(30,Math.round((startOfDay(n)-startOfDay(first))/DAY)), strip='';
   for(var i=0;i<=maxBack;i++){ var st=dayStartOff(n,i); strip+=miniDial(st,n,i===SELDAY,new Date(st).toLocaleDateString('en-GB',{weekday:'short',day:'numeric'}),i); }
   var us=v3Usual(n);
-  var stats='<div class="stats'+(D.fo.length?' four':'')+'"><div><b>'+D.fd.length+'</b><span>feeds</span>'+(us&&SELDAY===0?'<small>usually '+us.feeds+'</small>':'')+'</div>'+(D.fo.length?'<div><b>'+D.fo.length+'</b><span>food</span></div>':'')+'<div><b>'+(D.tot?dur(D.tot,true):'–')+'</b><span>asleep</span></div><div><b>'+D.nn+'</b><span>naps</span></div></div>';
+  var stats='<div class="stats'+(D.fo.length?' four':'')+'"><div><b>'+D.fd.length+'</b><span>feed'+(D.fd.length===1?'':'s')+'</span>'+(us&&SELDAY===0?'<small>usually '+us.feeds+'</small>':'')+'</div>'+(D.fo.length?'<div><b>'+D.fo.length+'</b><span>food</span></div>':'')+'<div><b>'+(D.tot?dur(D.tot,true):'–')+'</b><span>asleep</span></div><div><b>'+D.nn+'</b><span>nap'+(D.nn===1?'':'s')+'</span></div></div>';
   var log='<div class="c-h"><b>'+(SELDAY===0?'Today':SELDAY===1?'Yesterday':new Date(a).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'}))+'</b><span>newest first</span></div>';
   if(SELDAY===0) log+='<div class="addrow"><button onclick="openEarlier(\'feed\')">+ Earlier feed</button><button onclick="openEarlier(\'sleep\')">+ Earlier sleep</button></div>';
   evs.forEach(function(o){ keys[o.key]=1; log+=rowHtml(o,'log',items.length); items.push(o.ref); });
@@ -2401,7 +2413,7 @@ function renderNotices(n){
   var ls=M.sleeps[M.sleeps.length-1], pa=$('placeAsk');
   if(M.state==='Awake'&&ls&&ls.kind==='Nap'&&!ls.place&&n-ls.end<3*HOUR&&!PLACE_SKIP[ls.start]&&ls.a&&ls.a.row&&Date.now()-FRESH<3*60000){
     pa.hidden=false; setHTML(pa,'<div class="n-t">Where was the '+hm(ls.start)+' nap?</div><div class="n-s">Shows which places give the longest naps.</div><div class="n-b">'+
-      S.places.map(function(p){return '<button onclick="tagPlace(\''+esc(p).replace(/'/g,'')+'\')">'+esc(p)+'</button>'}).join('')+'<button class="skip" onclick="skipPlace()">Skip</button></div>');
+      S.places.map(function(p){return '<button onclick="tagPlace(this.textContent)">'+esc(p)+'</button>'}).join('')+'<button class="skip" onclick="skipPlace()">Skip</button></div>');
   } else pa.hidden=true;
 }
 
@@ -2424,7 +2436,7 @@ function openQuick(k){
   steps.forEach(function(m){ var t=base-m*MIN; if(t<=from+MIN||(kind==='Vitamin D'&&t<startOfDay(n))) return;
     h+='<button onclick="quickAdd('+t+')"><b>'+hm(t)+'</b><small>'+(m<60?m+' min':m===90?'1½ h':(m/60)+' h')+(fix?' earlier':' ago')+'</small></button>'; });
   QK={kind:kind,name:name,fix:fix};
-  openSheet('<h3>'+name+', earlier</h3><div class="sh-sub">'+(fix?'You pressed '+name+' at '+hm(fix.t)+'. Tap when it really was, and that press is moved.':h?'Tap the time and it is saved.':'He has only just '+(M.state==='Asleep'?'fallen asleep':'woken up')+'. Pick the time yourself.')+'</div>'+
+  openSheet('<h3>'+name+', earlier</h3><div class="sh-sub">'+(fix?'You pressed '+name+' at '+hm(fix.t)+'. Tap when it really was, and that press is moved.':h?'Tap the time and it is saved.':kind==='Vitamin D'?'The day has only just begun. To add it for yesterday, log it now and change its time in the log.':'He has only just '+(M.state==='Asleep'?'fallen asleep':'woken up')+'. Pick the time yourself.')+'</div>'+
     '<div class="qk '+(side?'feed':kind==='Food'?'food':sleep?'sleep':'')+'">'+h+'</div>'+
     (kind==='Vitamin D'?'':'<button class="q-more" onclick="openEarlier(\''+(sleep?'sleep':'feed')+'\',\''+name+'\')">'+(sleep?'Another time, or a whole nap':'Another time')+'</button>'));
 }
