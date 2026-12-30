@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta name="babylog-build" content="2026-12-30a">
+<meta name="babylog-build" content="2026-12-30b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -673,6 +673,12 @@ function dayName(t){
 }
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 
+// his real times spread about SPREAD minutes around the guess (a bell curve): the middle of what is still possible at moment n
+var SPREAD=22;
+function stillAwake(guess,n){ var sd=SPREAD*MIN, z=(n-guess)/sd; if(z<-3) return guess; if(z>3.5) return n+5*MIN;
+  function P(x){ var k=1/(1+.2316419*Math.abs(x)), q=.3989423*Math.exp(-x*x/2)*k*(.3193815+k*(-.3565638+k*(1.781478+k*(-1.821256+k*1.330274)))); return x>0?1-q:q; }
+  var want=(1+P(z))/2, a=z, b=6; for(var i=0;i<30;i++){ var m=(a+b)/2; if(P(m)<want) a=m; else b=m; } return guess+a*sd; }
+
 /* ---------- model: same rules as the sheet ---------- */
 function classify(t){t=t.toLowerCase();
   if(/undo|fortryd/.test(t))return 'Undo';
@@ -727,9 +733,13 @@ function build(data){
     x.bedStart=sleeps[j].start; if(x.start>=startOfDay(now())-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
   var bAvg=null;
   if(bedStarts.length){ var bs=bedStarts.slice(-4); bAvg=bs.reduce(function(a,b){return a+b},0)/bs.length; /* the last 4 evenings: a longer average trails when his bedtime moves */ if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
+  function earlyEve(t){ var m=minsOfDay(t); return bedStarts.length>=3&&m>=12*60&&m<bAvg-45; }
   // a morning nap: from 05:00, still inside the night hours, but after he was properly up (45 min+) from a night sleep
   function morningNap(st,prevEnd){ var m=minsOfDay(st); return m>=5*60&&m<12*60&&prevEnd!=null&&st-prevEnd>=45*MIN; }
-  sleeps.forEach(function(x,i){ var pv=sleeps[i-1]; x.kind=(x.long||x.bed||(isNight(x.start)&&!(pv&&(pv.long||pv.kind==='Night')&&morningNap(x.start,pv.end))))?'Night':'Nap'; });
+  sleeps.forEach(function(x,i){ var pv=sleeps[i-1]; x.kind=(x.long||x.bed||(isNight(x.start)&&!(pv&&(pv.long||pv.kind==='Night')&&morningNap(x.start,pv.end))))?'Night':'Nap';
+    // a short sleep in the evening, and then up again for more than 75 min (or, tonight: well before his usual bedtime) is a late nap, not the night
+    if(x.kind==='Night'&&!x.long&&!x.bed&&x.dur<=90*MIN&&minsOfDay(x.start)>=12*60){ var nx=sleeps[i+1], up=(nx?nx.start:state==='Asleep'?since:now())-x.end;
+      if(up>75*MIN||(!nx&&state==='Awake'&&earlyEve(x.start))) x.kind='Nap'; } });
   function sleepEnding(t){for(var i=0;i<sleeps.length;i++)if(sleeps[i].end===t)return sleeps[i];return null}
   function sleepStarting(t){for(var i=0;i<sleeps.length;i++)if(sleeps[i].start===t)return sleeps[i];return null}
   wakes.forEach(function(w){ var a=sleepEnding(w.start), b=sleepStarting(w.end);
@@ -795,11 +805,15 @@ function build(data){
       if(sleepLo!=null){ sleepLo=Math.min(sleepLo,nextSleep-10*MIN); sleepHi=Math.max(sleepHi,nextSleep+10*MIN); }
     }
   }
+  // the guess follows the clock: every minute he stays awake makes the early times impossible, so the most likely time moves later.
+  // sleepDue stays put: that is what "wind down" and "past usual" are measured from
+  var sleepDue=nextSleep;
+  if(nextSleep){ nextSleep=stillAwake(nextSleep,n); if(sleepHi!=null) sleepHi=Math.max(sleepHi,nextSleep+10*MIN); }
   var vits=valid.filter(function(e){return e.type==='Vitamin'}), foods=valid.filter(function(e){return e.type==='Food'});
   var lastEntry=null; for(var j=ev.length-1;j>=0;j--){ if(ev[j].type!=='Undo'&&!ev[j].cancel){lastEntry=ev[j];break;} }
   return {S:S,twice:twice,vits:vits,foods:foods,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
-          nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,like:like,sleepLo:sleepLo,sleepHi:sleepHi,isNight:isNight,effNs:ns,
-          curKind:function(t){ if(state!=='Asleep') return ''; if(t-since>=LONG) return 'Night'; var pv=sleeps[sleeps.length-1]; return (isNight(since)&&!(pv&&pv.kind==='Night'&&morningNap(since,pv.end)))?'Night':'Nap'; },lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
+          nextSleep:nextSleep,sleepDue:sleepDue,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,like:like,sleepLo:sleepLo,sleepHi:sleepHi,isNight:isNight,effNs:ns,
+          curKind:function(t){ if(state!=='Asleep') return ''; if(t-since>=LONG) return 'Night'; if(t-since<90*MIN&&earlyEve(since)) return 'Nap'; var pv=sleeps[sleeps.length-1]; return (isNight(since)&&!(pv&&pv.kind==='Night'&&morningNap(since,pv.end)))?'Night':'Nap'; },lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
 }
 
 /* ---------- shared rules so every number in the app agrees ---------- */
@@ -839,14 +853,17 @@ function nextFeedGap(t,n,longer){
 /* ---------- next feed, nap-aware: in the day he feeds when he wakes, not in the middle of a nap ---------- */
 // typical nap length for a nap starting at time s: the last nap before bedtime is shorter (in his data ~10 min),
 // so evening naps use the evening naps of the last 2 weeks; other naps keep the usual length
-function napLenFor(s,n,fallback,slept){ var a=napLenBase(s,n,fallback,slept), b=napLike(s,n,slept||0); return b==null?a:(a+b)/2; }
+// where he sleeps says the most (in the pram twice as long as in the car): when that is known, his naps in that place decide
+function napLenFor(s,n,fallback,slept){ var pl=napPlace(s), c=pl?napLike(s,n,slept||0,.5,pl):null; if(c!=null&&(slept||0)<45*MIN) return c;
+  var a=napLenBase(s,n,fallback,slept), b=c!=null?c:napLike(s,n,slept||0); return b==null?a:(a+b)/2; }
+function napPlace(s){ var c=M.sleeps.filter(function(x){return x.start===s})[0]; return c&&c.place||(s===M.since&&M.state==='Asleep'&&M.sinceEv&&M.sinceEv.place)||''; }
 // nap length by likeness: his naps of the last 4 weeks (longer than he has slept already), counting most those that are recent,
 // began around the same time of day and after about the same awake time; q picks another point of the spread than the middle
-function napLike(s,n,slept,q){ var T=minsOfDay(s), aw=null, L=[], sw=0, by={}; M.wakes.forEach(function(w){ by[w.end]=w.dur/MIN; });
+function napLike(s,n,slept,q,pl){ var T=minsOfDay(s), aw=null, L=[], sw=0, same=0, by={}; M.wakes.forEach(function(w){ by[w.end]=w.dur/MIN; });
   if(by[s]!=null) aw=by[s]; else if(M.state==='Awake'&&s===M.nextSleep) aw=(s-M.since)/MIN;
   M.sleeps.forEach(function(x){ if(x.kind!=='Nap'||x.dur<10*MIN||x.dur<=slept||x.end>n||x.start===s||x.start<n-28*DAY) return;
-    var d=minsOfDay(x.start)-T, e=aw!=null&&by[x.start]!=null?by[x.start]-aw:0, g=Math.pow(2,-(s-x.start)/DAY/5)*Math.exp(-d*d/16200-e*e/1800)+1e-9; L.push([x.dur,g]); sw+=g; });
-  if(L.length<4) return null; L.sort(function(a,b){return a[0]-b[0]});
+    var d=minsOfDay(x.start)-T, e=aw!=null&&by[x.start]!=null?by[x.start]-aw:0, g=Math.pow(2,-(s-x.start)/DAY/(pl?7:5))*Math.exp(-d*d/16200-e*e/(pl?3200:1800))+1e-9; if(pl){ if(x.place===pl) same++; else g*=.05; } L.push([x.dur,g]); sw+=g; });
+  if(L.length<4||(pl&&same<4)) return null; L.sort(function(a,b){return a[0]-b[0]});
   for(var i=0,c=0;i<L.length;i++){ c+=L[i][1]; if(c>=(q||.5)*sw) return L[i][0]; } return L[L.length-1][0]; }
 function napLenBase(s,n,fallback,slept){
   var bed=(M.bedAvg!=null?M.bedAvg:toMin(M.S.nightStart)), evStart=bed-130, m=minsOfDay(s), eve=m>=evStart&&m<bed;
@@ -995,6 +1012,7 @@ function summary() {
   const fo = M.foods[M.foods.length - 1]; s.foodAt = fo && (!lf || fo.t > lf.end) ? fo.t : null;
   s.state = M.state; s.since = M.since;
   s.nextSleep = M.state === "Awake" && M.nextSleep && M.kindNow !== "Night" && M.kindNow !== "Evening" ? M.nextSleep : null;
+  s.sleepDue = s.nextSleep ? M.sleepDue : null;   // his usual time; nextSleep moves later while he stays awake
   s.isBedtime = M.isBedtime;
   const d0 = startOfDay(n);
   s.vitOn = M.S.vitOn !== false;
@@ -1247,7 +1265,7 @@ async function quickScreen() {
     let sleepTitle = "😴 Sleep", sleepSub = "";
     if (s.state === "Asleep") { sleepTitle = "😴 Asleep " + durTxt(n - s.since); sleepSub = "Fell asleep at " + hm(s.since); }
     else if (s.state === "Awake") { sleepTitle = "☀️ Awake " + durTxt(n - s.since);
-      sleepSub = s.nextSleep ? (s.isBedtime ? "Bedtime ≈ " : "Next sleep ≈ ") + hm(s.nextSleep) + " · wind down " + hm(s.nextSleep - (M.S.windDown || 15) * 60000) : "Woke at " + hm(s.since); }
+      sleepSub = s.nextSleep ? (s.isBedtime ? "Bedtime ≈ " : "Next sleep ≈ ") + hm(s.nextSleep) + " · wind down " + hm(s.sleepDue - (M.S.windDown || 15) * 60000) : "Woke at " + hm(s.since); }
     textRow(sleepTitle, sleepSub);
     const asleep = s.state === "Asleep";
     buttonRow([{ t: asleep ? "☀️ He woke up" : "😴 He fell asleep", color: sleepC, size: 21, fn: () => send({ log: asleep ? "Awake" : "Asleep" }, asleep ? "Awake" : "Asleep") }], 70);
@@ -1365,6 +1383,12 @@ function dayName(t){
 }
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 
+// his real times spread about SPREAD minutes around the guess (a bell curve): the middle of what is still possible at moment n
+var SPREAD=22;
+function stillAwake(guess,n){ var sd=SPREAD*MIN, z=(n-guess)/sd; if(z<-3) return guess; if(z>3.5) return n+5*MIN;
+  function P(x){ var k=1/(1+.2316419*Math.abs(x)), q=.3989423*Math.exp(-x*x/2)*k*(.3193815+k*(-.3565638+k*(1.781478+k*(-1.821256+k*1.330274)))); return x>0?1-q:q; }
+  var want=(1+P(z))/2, a=z, b=6; for(var i=0;i<30;i++){ var m=(a+b)/2; if(P(m)<want) a=m; else b=m; } return guess+a*sd; }
+
 /* ---------- model: same rules as the sheet ---------- */
 function classify(t){t=t.toLowerCase();
   if(/undo|fortryd/.test(t))return 'Undo';
@@ -1419,9 +1443,13 @@ function build(data){
     x.bedStart=sleeps[j].start; if(x.start>=startOfDay(now())-14*DAY) bedStarts.push(minsOfDay(x.bedStart)); });
   var bAvg=null;
   if(bedStarts.length){ var bs=bedStarts.slice(-4); bAvg=bs.reduce(function(a,b){return a+b},0)/bs.length; /* the last 4 evenings: a longer average trails when his bedtime moves */ if(ns>ne) ns=Math.min(ns,Math.round(bAvg-45)); }
+  function earlyEve(t){ var m=minsOfDay(t); return bedStarts.length>=3&&m>=12*60&&m<bAvg-45; }
   // a morning nap: from 05:00, still inside the night hours, but after he was properly up (45 min+) from a night sleep
   function morningNap(st,prevEnd){ var m=minsOfDay(st); return m>=5*60&&m<12*60&&prevEnd!=null&&st-prevEnd>=45*MIN; }
-  sleeps.forEach(function(x,i){ var pv=sleeps[i-1]; x.kind=(x.long||x.bed||(isNight(x.start)&&!(pv&&(pv.long||pv.kind==='Night')&&morningNap(x.start,pv.end))))?'Night':'Nap'; });
+  sleeps.forEach(function(x,i){ var pv=sleeps[i-1]; x.kind=(x.long||x.bed||(isNight(x.start)&&!(pv&&(pv.long||pv.kind==='Night')&&morningNap(x.start,pv.end))))?'Night':'Nap';
+    // a short sleep in the evening, and then up again for more than 75 min (or, tonight: well before his usual bedtime) is a late nap, not the night
+    if(x.kind==='Night'&&!x.long&&!x.bed&&x.dur<=90*MIN&&minsOfDay(x.start)>=12*60){ var nx=sleeps[i+1], up=(nx?nx.start:state==='Asleep'?since:now())-x.end;
+      if(up>75*MIN||(!nx&&state==='Awake'&&earlyEve(x.start))) x.kind='Nap'; } });
   function sleepEnding(t){for(var i=0;i<sleeps.length;i++)if(sleeps[i].end===t)return sleeps[i];return null}
   function sleepStarting(t){for(var i=0;i<sleeps.length;i++)if(sleeps[i].start===t)return sleeps[i];return null}
   wakes.forEach(function(w){ var a=sleepEnding(w.start), b=sleepStarting(w.end);
@@ -1487,11 +1515,15 @@ function build(data){
       if(sleepLo!=null){ sleepLo=Math.min(sleepLo,nextSleep-10*MIN); sleepHi=Math.max(sleepHi,nextSleep+10*MIN); }
     }
   }
+  // the guess follows the clock: every minute he stays awake makes the early times impossible, so the most likely time moves later.
+  // sleepDue stays put: that is what "wind down" and "past usual" are measured from
+  var sleepDue=nextSleep;
+  if(nextSleep){ nextSleep=stillAwake(nextSleep,n); if(sleepHi!=null) sleepHi=Math.max(sleepHi,nextSleep+10*MIN); }
   var vits=valid.filter(function(e){return e.type==='Vitamin'}), foods=valid.filter(function(e){return e.type==='Food'});
   var lastEntry=null; for(var j=ev.length-1;j>=0;j--){ if(ev[j].type!=='Undo'&&!ev[j].cancel){lastEntry=ev[j];break;} }
   return {S:S,twice:twice,vits:vits,foods:foods,feeds:feeds,sleeps:sleeps,wakes:wakes,state:state,since:since,sinceEv:sinceEv,sinceMid:sinceMid,kindNow:kindNow,expected:expected,
-          nextSleep:nextSleep,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,like:like,sleepLo:sleepLo,sleepHi:sleepHi,isNight:isNight,effNs:ns,
-          curKind:function(t){ if(state!=='Asleep') return ''; if(t-since>=LONG) return 'Night'; var pv=sleeps[sleeps.length-1]; return (isNight(since)&&!(pv&&pv.kind==='Night'&&morningNap(since,pv.end)))?'Night':'Nap'; },lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
+          nextSleep:nextSleep,sleepDue:sleepDue,isBedtime:isBedtime,bedAvg:bAvg,typical:typical,dayWW:dayWW,like:like,sleepLo:sleepLo,sleepHi:sleepHi,isNight:isNight,effNs:ns,
+          curKind:function(t){ if(state!=='Asleep') return ''; if(t-since>=LONG) return 'Night'; if(t-since<90*MIN&&earlyEve(since)) return 'Nap'; var pv=sleeps[sleeps.length-1]; return (isNight(since)&&!(pv&&pv.kind==='Night'&&morningNap(since,pv.end)))?'Night':'Nap'; },lastEntry:lastEntry,shortNap:shortNap,napEffect:napEffect,napSlope:napSlope};
 }
 
 /* ---------- rendering ---------- */
@@ -1532,10 +1564,10 @@ function render(){
     if(M.kindNow==='Night'){ $('sleepSub').textContent='Night waking – back to sleep when ready'; }
     else if(M.kindNow==='Evening'){ $('sleepSub').textContent='Woke after going down for the night – back down after the feed'; }
     else if(M.nextSleep){
-      var wd=M.nextSleep-S.windDown*MIN;
+      var wd=M.sleepDue-S.windDown*MIN;
       $('sleepSub').innerHTML='Wind down <b>'+hm(wd)+'</b> · '+(M.isBedtime?'bedtime':'sleep')+' ~<b>'+hm(M.nextSleep)+'</b>'+(!M.isBedtime&&Math.abs(M.napEffect)>=5?' · '+(M.napEffect<0?'short':'long')+' nap '+(M.napEffect<0?'−':'+')+Math.round(Math.abs(M.napEffect))+' min':'');
-      $('sleepBarWrap').hidden=false; $('sleepBar').style.width=Math.min(100,(n-M.since)/(M.nextSleep-M.since)*100)+'%';
-      if(n>=M.nextSleep+15*MIN){sc.className='card bad';sp.className='pill bad';sp.textContent='Overtired?';sp.hidden=false}
+      $('sleepBarWrap').hidden=false; $('sleepBar').style.width=Math.min(100,(n-M.since)/(M.sleepDue-M.since)*100)+'%';
+      if(n>=M.sleepDue+15*MIN){sc.className='card bad';sp.className='pill bad';sp.textContent='Overtired?';sp.hidden=false}
       else if(n>=wd){sc.className='card warn';sp.className='pill warn';sp.textContent=M.isBedtime?'Bedtime soon':'Wind down';sp.hidden=false}
       else if(M.isBedtime){sp.className='pill ok';sp.textContent='Bedtime next';sp.hidden=false}
     }
@@ -2066,14 +2098,17 @@ function nextFeedGap(t,n,longer){
 /* ---------- next feed, nap-aware: in the day he feeds when he wakes, not in the middle of a nap ---------- */
 // typical nap length for a nap starting at time s: the last nap before bedtime is shorter (in his data ~10 min),
 // so evening naps use the evening naps of the last 2 weeks; other naps keep the usual length
-function napLenFor(s,n,fallback,slept){ var a=napLenBase(s,n,fallback,slept), b=napLike(s,n,slept||0); return b==null?a:(a+b)/2; }
+// where he sleeps says the most (in the pram twice as long as in the car): when that is known, his naps in that place decide
+function napLenFor(s,n,fallback,slept){ var pl=napPlace(s), c=pl?napLike(s,n,slept||0,.5,pl):null; if(c!=null&&(slept||0)<45*MIN) return c;
+  var a=napLenBase(s,n,fallback,slept), b=c!=null?c:napLike(s,n,slept||0); return b==null?a:(a+b)/2; }
+function napPlace(s){ var c=M.sleeps.filter(function(x){return x.start===s})[0]; return c&&c.place||(s===M.since&&M.state==='Asleep'&&M.sinceEv&&M.sinceEv.place)||''; }
 // nap length by likeness: his naps of the last 4 weeks (longer than he has slept already), counting most those that are recent,
 // began around the same time of day and after about the same awake time; q picks another point of the spread than the middle
-function napLike(s,n,slept,q){ var T=minsOfDay(s), aw=null, L=[], sw=0, by={}; M.wakes.forEach(function(w){ by[w.end]=w.dur/MIN; });
+function napLike(s,n,slept,q,pl){ var T=minsOfDay(s), aw=null, L=[], sw=0, same=0, by={}; M.wakes.forEach(function(w){ by[w.end]=w.dur/MIN; });
   if(by[s]!=null) aw=by[s]; else if(M.state==='Awake'&&s===M.nextSleep) aw=(s-M.since)/MIN;
   M.sleeps.forEach(function(x){ if(x.kind!=='Nap'||x.dur<10*MIN||x.dur<=slept||x.end>n||x.start===s||x.start<n-28*DAY) return;
-    var d=minsOfDay(x.start)-T, e=aw!=null&&by[x.start]!=null?by[x.start]-aw:0, g=Math.pow(2,-(s-x.start)/DAY/5)*Math.exp(-d*d/16200-e*e/1800)+1e-9; L.push([x.dur,g]); sw+=g; });
-  if(L.length<4) return null; L.sort(function(a,b){return a[0]-b[0]});
+    var d=minsOfDay(x.start)-T, e=aw!=null&&by[x.start]!=null?by[x.start]-aw:0, g=Math.pow(2,-(s-x.start)/DAY/(pl?7:5))*Math.exp(-d*d/16200-e*e/(pl?3200:1800))+1e-9; if(pl){ if(x.place===pl) same++; else g*=.05; } L.push([x.dur,g]); sw+=g; });
+  if(L.length<4||(pl&&same<4)) return null; L.sort(function(a,b){return a[0]-b[0]});
   for(var i=0,c=0;i<L.length;i++){ c+=L[i][1]; if(c>=(q||.5)*sw) return L[i][0]; } return L[L.length-1][0]; }
 function napLenBase(s,n,fallback,slept){
   var bed=(M.bedAvg!=null?M.bedAvg:toMin(M.S.nightStart)), evStart=bed-130, m=minsOfDay(s), eve=m>=evStart&&m<bed;
@@ -2363,8 +2398,8 @@ function renderV3(n){
     h+='<div class="v3-lab"><i></i>Awake</div><div class="v3-big">'+bigDur(n-M.since)+'</div><div class="v3-meta">since '+hm(M.since)+'</div>';
     if(missedOne(n)) h+='<div class="v3-next"><span>Check</span><b>Not logged?</b><em>see above</em></div>';
     else if(M.kindNow==='Night'||M.kindNow==='Evening') h+='<div class="v3-next"><span>'+(M.kindNow==='Night'?'Night waking':'Woke in the evening')+'</span><b>Back down</b><em>after the feed</em></div>';
-    else if(M.nextSleep){ var dn=M.nextSleep-n, wd=M.nextSleep-S.windDown*MIN, c2=n>=M.nextSleep+15*MIN?'bad':n>=wd?'warn':'';
-      h+='<div class="v3-next '+c2+'"><span>'+(M.isBedtime?'Bedtime':'Next nap')+(n>=wd&&dn>0?' · wind down':'')+'</span><b>~'+hm(M.nextSleep)+'</b><em>'+(dn>0?'in '+dur(dn,true):dur(-dn,true)+' over')+'</em></div>'; }
+    else if(M.nextSleep){ var due=M.sleepDue, dn=Math.max(MIN,M.nextSleep-n), wd=due-S.windDown*MIN, c2=n>=due+15*MIN?'bad':n>=wd?'warn':'';
+      h+='<div class="v3-next '+c2+'"><span>'+(M.isBedtime?'Bedtime':'Next nap')+(c2==='warn'?' · wind down':'')+'</span><b>~'+hm(M.nextSleep)+'</b><em>'+(c2==='bad'?dur(n-due,true)+' over':'in '+dur(dn,true))+'</em></div>'; }
   } else h+='<div class="v3-lab"><i></i>Sleep</div><div class="v3-big">–</div><div class="v3-meta">Tap “Fell asleep”</div>';
   $('v3status').innerHTML=h+'</div>';
   var mp=missedPress(n);
@@ -2784,7 +2819,7 @@ if(LOOK==='v3') v3Init();
 tab(TAB);
 refresh();
 applyNight();
-setInterval(render,15000);
+setInterval(function(){ if(DATA) M=build(withQueue(DATA)); render(); },15000);   // the guess for the next sleep moves with the clock, also without a connection
 setInterval(refresh,60000);
 }
 document.addEventListener('visibilitychange',function(){ if(!document.hidden){ try{ if(M) render(); }catch(e){} refresh(); } });
