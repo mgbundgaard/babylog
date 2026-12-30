@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="babylog-build" content="2026-12-30b">
+<meta name="babylog-build" content="2026-12-30c">
 <meta name="babylog-design" content="new">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -263,7 +263,7 @@ html.night .feed1 i:not(.fo){background:none;color:var(--ink2);box-shadow:inset 
     padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 10px) 16px calc(env(safe-area-inset-left) + 116px)}
   .top,#missAsk,#placeAsk,.chiprow,.side{grid-column:2;min-width:0}
   .top{grid-row:1} .who b{font-size:18px} .tb{gap:6px;margin-right:0} #missAsk{grid-row:2} #placeAsk{grid-row:3} .chiprow{grid-row:4;min-height:0;margin-top:0} .side{grid-row:5}
-  #placeAsk .n-s{display:none} .notice{padding:12px 14px;margin-top:8px}
+  .notice{padding:12px 14px;margin-top:8px}
   .chiprow{grid-template-columns:1fr 1.2fr;margin:8px 0 12px} .chiprow .chip{min-height:42px;border-radius:15px;font-size:15px} .chiprow:has(#vit:empty) .food{grid-column:span 2} .dialsec .feed1,.chiprow .logbtn{display:none}
   .dialsec{grid-column:1;grid-row:1/-1;position:sticky;top:14px;align-self:start} .dial{width:100%}
   .side{display:block;container-type:inline-size;padding-top:12px} .strip{margin:0;padding:4px 0 10px}
@@ -437,6 +437,9 @@ html.night .seg button.on{background:var(--sleep-t)}
 .setgrp>.setrow:has(+ .sh-sub){border-bottom-left-radius:14px;border-bottom-right-radius:14px}
 @media (max-width:380px){ .sum th,.sum td{padding-left:3px;padding-right:3px} }
 @media (max-width:350px){ #sheet .stats.four b{font-size:20px} .sum th,.sum td{padding-left:2px;padding-right:2px} .sum table{font-size:11.5px} .sum th{font-size:10px} .sum th:first-child,.sum td:first-child{padding-left:7px} .sum th:last-child,.sum td:last-child{padding-right:7px} }
+/* the place question comes at every nap, so it is kept low: one line and one row of buttons */
+#placeAsk{padding:8px 12px 12px} #placeAsk .n-h{display:flex;align-items:center;justify-content:space-between;gap:10px} #placeAsk .n-h .skip{border:0;background:none;color:var(--ink2);font-weight:600;font-size:14.5px;padding:9px 4px 9px 14px}
+#placeAsk .n-b{margin-top:2px;gap:7px} #placeAsk .n-b button{flex:1 1 auto;padding-left:8px;padding-right:8px}
 #a2hs{top:calc(10px + env(safe-area-inset-top))}
 </style>
 </head>
@@ -1932,22 +1935,27 @@ function deleteVit(){ var v=EDIT.ref; if(!v.row){sheetErr('Still saving – try 
 /* ===== nap place (same as the old app) ===== */
 /* ---------- where he slept ---------- */
 var PLACE_SKIP={};
+// which nap to ask the place of: the one that has just begun (then it improves the guess of when he wakes), or else the last one
+function placeSleep(n){ if(!M||Date.now()-FRESH>=3*60000) return null; var a=M.sinceEv, ls=M.sleeps[M.sleeps.length-1];
+  if(M.state==='Asleep') return a&&a.row&&!a.place&&!PLACE_SKIP[M.since]&&n-M.since<30*MIN&&M.curKind(n)==='Nap'&&!missedPress(n)?{start:M.since,a:a,on:true}:null;
+  return M.state==='Awake'&&ls&&ls.kind==='Nap'&&!ls.place&&n-ls.end<3*HOUR&&!PLACE_SKIP[ls.start]&&ls.a&&ls.a.row?{start:ls.start,a:ls.a}:null; }
+function sleepAt(st){ if(M.state==='Asleep'&&M.since===st) return {a:M.sinceEv,place:M.sinceEv.place}; return M.sleeps.filter(function(x){return x.start===st})[0]; }
 function tagPlace(p){
-  var ls=M&&M.sleeps[M.sleeps.length-1]; if(!ls||!ls.a||!ls.a.row)return;
-  var st=ls.start; PLACE_SKIP[st]=1; $('placeAsk').hidden=true; toast('Nap in the '+p.toLowerCase()); setSync('busy','Saving…');
+  var ls=placeSleep(now()); if(!ls) return;
+  var st=ls.start; PLACE_SKIP[st]=1; $('placeAsk').hidden=true; toast('Place saved: '+p); setSync('busy','Saving…');
   google.script.run.withSuccessHandler(function(d){ apply(d); })
     .withFailureHandler(function(e){
       if(savedAnyway(e)){ refresh(); return; }   // saved – the script only tripped afterwards
       // usually the other phone answered first, or the log moved: check what the Sheet says now
-      google.script.run.withSuccessHandler(function(d){ apply(d); var l2=M.sleeps.filter(function(x){return x.start===st})[0];
-          if(l2&&l2.place) toast('Already saved: '+l2.place.toLowerCase());
+      google.script.run.withSuccessHandler(function(d){ apply(d); var l2=sleepAt(st);
+          if(l2&&l2.place) toast('Already saved: '+l2.place);
           else if(l2&&l2.a&&l2.a.row) google.script.run.withSuccessHandler(function(d3){apply(d3)}).withFailureHandler(function(){ toast('Could not save the place'); syncLabel(); })
             .applyEdits([{op:'tag',row:l2.a.row,iso:l2.a.iso,place:p}]); })
         .withFailureHandler(function(){ delete PLACE_SKIP[st]; syncLabel(); toast('No connection – the place was not saved'); render(); }).getData();
     })
     .applyEdits([{op:'tag',row:ls.a.row,iso:ls.a.iso,place:p}]);
 }
-function skipPlace(){ var ls=M&&M.sleeps[M.sleeps.length-1]; if(ls)PLACE_SKIP[ls.start]=1; render(); }
+function skipPlace(){ var ls=placeSleep(now()); if(ls)PLACE_SKIP[ls.start]=1; render(); }
 /* ===== editing (same as the old app) ===== */
 /* ---------- editing ---------- */
 function isoOf(t){var d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())}
@@ -2445,10 +2453,10 @@ function renderNotices(n){
   var S=M.S, mp=missedPress(n);
   setHTML('missAsk',mp?'<div class="notice warn"><div class="n-t">'+mp.q+'</div><div class="n-s">'+(mp.kind==='Asleep'?'Best guess: asleep at ':'Best guess: awake at ')+'<b>'+hm(mp.t)+'</b>'+(mp.why?' ('+mp.why+')':'')+'</div>'+
     '<div class="n-b"><button class="pri" onclick="missFix()">Add '+hm(mp.t)+'</button><button onclick="missPick()">Other time</button><button class="skip" onclick="missNo()">'+(mp.twice?'No':'It’s right')+'</button></div></div>':'');
-  var ls=M.sleeps[M.sleeps.length-1], pa=$('placeAsk');
-  if(M.state==='Awake'&&ls&&ls.kind==='Nap'&&!ls.place&&n-ls.end<3*HOUR&&!PLACE_SKIP[ls.start]&&ls.a&&ls.a.row&&Date.now()-FRESH<3*60000){
-    pa.hidden=false; setHTML(pa,'<div class="n-t">Where was the '+hm(ls.start)+' nap?</div><div class="n-s">Shows which places give the longest naps.</div><div class="n-b">'+
-      S.places.map(function(p){return '<button onclick="tagPlace(this.textContent)">'+esc(p)+'</button>'}).join('')+'<button class="skip" onclick="skipPlace()">Skip</button></div>');
+  var ls=placeSleep(n), pa=$('placeAsk');
+  if(ls){
+    pa.hidden=false; setHTML(pa,'<div class="n-h"><span class="n-t">'+(ls.on?'Where is he sleeping?':'Where was the '+hm(ls.start)+' nap?')+'</span><button class="skip" onclick="skipPlace()">Skip</button></div><div class="n-b">'+
+      S.places.map(function(p){return '<button onclick="tagPlace(this.textContent)">'+esc(p)+'</button>'}).join('')+'</div>');
   } else pa.hidden=true;
 }
 

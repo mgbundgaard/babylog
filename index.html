@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta name="babylog-build" content="2026-12-30b">
+<meta name="babylog-build" content="2026-12-30c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1577,9 +1577,9 @@ function render(){
   }
 
   // ask where the last nap was
-  var ls=M.sleeps[M.sleeps.length-1], pa=$('placeAsk');
-  if(M.state==='Awake'&&ls&&ls.kind==='Nap'&&!ls.place&&n-ls.end<3*HOUR&&!PLACE_SKIP[ls.start]&&ls.a&&ls.a.row&&Date.now()-FRESH<3*60000){
-    pa.hidden=false; $('placeQ').textContent='Where was the '+hm(ls.start)+' nap?';
+  var ls=placeSleep(n), pa=$('placeAsk');
+  if(ls){
+    pa.hidden=false; $('placeQ').textContent=ls.on?'Where is he sleeping?':'Where was the '+hm(ls.start)+' nap?';
     $('placeBtns').innerHTML=S.places.map(function(p){return '<button onclick="tagPlace(this.textContent)">'+esc(p)+'</button>'}).join('')+
       '<button class="skip" onclick="skipPlace()">Skip</button>';
   } else pa.hidden=true;
@@ -2505,22 +2505,27 @@ function deleteVit(){ var v=EDIT.ref; if(!v.row){sheetErr('Still saving – try 
 
 /* ---------- where he slept ---------- */
 var PLACE_SKIP={};
+// which nap to ask the place of: the one that has just begun (then it improves the guess of when he wakes), or else the last one
+function placeSleep(n){ if(!M||Date.now()-FRESH>=3*60000) return null; var a=M.sinceEv, ls=M.sleeps[M.sleeps.length-1];
+  if(M.state==='Asleep') return a&&a.row&&!a.place&&!PLACE_SKIP[M.since]&&n-M.since<30*MIN&&M.curKind(n)==='Nap'&&!missedPress(n)?{start:M.since,a:a,on:true}:null;
+  return M.state==='Awake'&&ls&&ls.kind==='Nap'&&!ls.place&&n-ls.end<3*HOUR&&!PLACE_SKIP[ls.start]&&ls.a&&ls.a.row?{start:ls.start,a:ls.a}:null; }
+function sleepAt(st){ if(M.state==='Asleep'&&M.since===st) return {a:M.sinceEv,place:M.sinceEv.place}; return M.sleeps.filter(function(x){return x.start===st})[0]; }
 function tagPlace(p){
-  var ls=M&&M.sleeps[M.sleeps.length-1]; if(!ls||!ls.a||!ls.a.row)return;
-  var st=ls.start; PLACE_SKIP[st]=1; $('placeAsk').hidden=true; toast('Nap in the '+p.toLowerCase()); setSync('busy','Saving…');
+  var ls=placeSleep(now()); if(!ls) return;
+  var st=ls.start; PLACE_SKIP[st]=1; $('placeAsk').hidden=true; toast('Place saved: '+p); setSync('busy','Saving…');
   google.script.run.withSuccessHandler(function(d){ apply(d); })
     .withFailureHandler(function(e){
       if(savedAnyway(e)){ refresh(); return; }   // saved – the script only tripped afterwards
       // usually the other phone answered first, or the log moved: check what the Sheet says now
-      google.script.run.withSuccessHandler(function(d){ apply(d); var l2=M.sleeps.filter(function(x){return x.start===st})[0];
-          if(l2&&l2.place) toast('Already saved: '+l2.place.toLowerCase());
+      google.script.run.withSuccessHandler(function(d){ apply(d); var l2=sleepAt(st);
+          if(l2&&l2.place) toast('Already saved: '+l2.place);
           else if(l2&&l2.a&&l2.a.row) google.script.run.withSuccessHandler(function(d3){apply(d3)}).withFailureHandler(function(){ toast('Could not save the place'); syncLabel(); })
             .applyEdits([{op:'tag',row:l2.a.row,iso:l2.a.iso,place:p}]); })
         .withFailureHandler(function(){ delete PLACE_SKIP[st]; syncLabel(); toast('No connection – the place was not saved'); render(); }).getData();
     })
     .applyEdits([{op:'tag',row:ls.a.row,iso:ls.a.iso,place:p}]);
 }
-function skipPlace(){ var ls=M&&M.sleeps[M.sleeps.length-1]; if(ls)PLACE_SKIP[ls.start]=1; render(); }
+function skipPlace(){ var ls=placeSleep(now()); if(ls)PLACE_SKIP[ls.start]=1; render(); }
 
 /* ---------- editing ---------- */
 function isoOf(t){var d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())}
